@@ -125,13 +125,13 @@ _paket`);
   const baru = hasil.berkas_baru || [];
   const dasar = arsip ? "/kerja" : outdir;
   const zipBytes = zipPy(py.toPy(baru), dasar).toJs();
+  // semua berkas hasil: laporan HTML dibuka dari "folder maya" (sw.js) agar tautan relatifnya (Word, dll.) jalan
   const penting = [];
   for (const p of baru) {
-    const k = p.toLowerCase();
-    if (k.endsWith(".html") || k.endsWith(".htm") || k.endsWith(".docx") || k.endsWith(".xlsx")) {
-      const d = py.FS.readFile(p);
-      penting.push({ path: p.substring(dasar.length + 1), data: d.buffer });
-    }
+    if (!p.startsWith(dasar + "/")) continue;
+    let d;
+    try { d = py.FS.readFile(p); } catch (_) { continue; }
+    penting.push({ path: p.substring(dasar.length + 1), data: d.buffer });
   }
   const zb = zipBytes.buffer.slice(zipBytes.byteOffset, zipBytes.byteOffset + zipBytes.byteLength);
   const rel = (p) => (p.startsWith(dasar + "/") ? p.substring(dasar.length + 1) : p);

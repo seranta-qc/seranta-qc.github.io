@@ -8,174 +8,277 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://overpass-api.de https://overpass.private.coffee; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'">
 <style>
   :root {
-    --tinta: #12343b; --tinta-2: #3d5a60; --redup: #5b7075; --kertas: #eef3f1; --panel: #ffffff;
-    --garis: #cfdcd8; --aqua: #00a3a8; --aqua-gelap: #007479; --aqua-muda: #dff3f2;
-    --tolak: #b42318; --tolak-muda: #fdecea; --terima: #18794e; --terima-muda: #e5f4ec; --kuning: #8a5300; --kuning-muda: #fff4dc;
-    --judul: "Bahnschrift", "DIN Alternate", "Barlow", "Segoe UI", system-ui, sans-serif;
+    --malam: #0f2a33; --malam-2: #16394a; --kabel: #19c2b0; --kabel-gelap: #0b7d73; --tiang: #f2b544;
+    --kertas: #f2f5f3; --lembar: #fbfdfc; --panel: #ffffff; --garis: #d3dfdb; --garis-2: #e6eeeb;
+    --tinta: #102a32; --tinta-2: #3c5860; --redup: #5d7378;
+    --tolak: #c2361f; --tolak-muda: #fdece8; --terima: #1e8a55; --terima-muda: #e4f4eb; --kuning: #8a5300; --kuning-muda: #fff4dc;
+    --judul: "Bahnschrift", "DIN Alternate", "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif;
     --isi: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--kertas); color: var(--tinta); font: 15px/1.5 var(--isi); }
-  a { color: var(--aqua-gelap); }
-  .bungkus { max-width: 800px; margin: 0 auto; padding: 0 18px; }
+  body { margin: 0; background: var(--kertas); color: var(--tinta); font: 15px/1.55 var(--isi); }
+  a { color: var(--kabel-gelap); }
+  .bungkus { max-width: 1080px; margin: 0 auto; padding: 0 22px; }
+  :focus-visible { outline: 3px solid var(--tiang); outline-offset: 2px; border-radius: 6px; }
+  input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  label:has(+ input[type=file]:focus-visible) { outline: 3px solid var(--tiang); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-  header { background: var(--tinta); color: #fff; }
-  header .bungkus { display: flex; align-items: center; gap: 14px; min-height: 56px; flex-wrap: wrap; }
-  .merek { font: 600 21px/1 var(--judul); letter-spacing: .5px; display: flex; align-items: center; gap: 9px; margin: 0; }
-  .merek svg { flex: none; }
-  .chip { font-size: 13px; padding: 3px 10px; border-radius: 99px; background: rgba(255,255,255,.1); color: #d5e6e4;
-          display: inline-flex; align-items: center; gap: 7px; }
-  .chip .titik { width: 8px; height: 8px; border-radius: 50%; background: #f5b83d; }
-  .chip.siap .titik { background: #3ad29f; }
-  .chip.gagal .titik { background: #ff6b5e; }
-  .privasi { margin-left: auto; font-size: 13px; color: #b9d2cf; display: flex; align-items: center; gap: 6px; }
+  /* ---------- lembar peta (hero) ---------- */
+  .peta { position: relative; overflow: hidden; color: #fff; isolation: isolate;
+          background: radial-gradient(120% 90% at 85% 10%, var(--malam-2) 0%, var(--malam) 60%); }
+  .peta .kontur, .peta .rute { position: absolute; inset: auto 0 0 0; width: 100%; pointer-events: none; z-index: -1; }
+  .peta .kontur { top: 0; height: 100%; opacity: .5; }
+  .peta .rute { height: 230px; }
+  .rute .kabel { fill: none; stroke: var(--kabel); stroke-width: 2.5; stroke-linecap: round; filter: drop-shadow(0 0 6px rgba(25,194,176,.55));
+                 stroke-dasharray: 1500; stroke-dashoffset: 1500; animation: tarik 2.2s .2s cubic-bezier(.6,.1,.2,1) forwards; }
+  .rute .drop { stroke: rgba(25,194,176,.45); stroke-width: 1.2; stroke-dasharray: 3 3; }
+  .rute .tiang { fill: var(--malam); stroke: var(--tiang); stroke-width: 2.5; opacity: 0; animation: muncul .3s forwards; }
+  .rute .rumah { fill: rgba(255,255,255,.16); stroke: rgba(255,255,255,.35); stroke-width: 1; }
+  .rute .olt { fill: var(--tiang); }
+  .rute text { font: 600 11px var(--judul); fill: rgba(255,255,255,.5); letter-spacing: .4px; }
+  @keyframes tarik { to { stroke-dashoffset: 0; } }
+  @keyframes muncul { to { opacity: 1; } }
 
-  main { padding: 18px 0 40px; }
+  .atasbar { display: flex; align-items: center; gap: 14px; min-height: 64px; flex-wrap: wrap; }
+  .merek { font: 600 22px/1 var(--judul); letter-spacing: .3px; display: flex; align-items: center; gap: 10px; color: #fff; }
+  .chip { font-size: 13px; padding: 4px 11px; border-radius: 99px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
+          color: #d3e6e3; display: inline-flex; align-items: center; gap: 8px; }
+  .chip .titik { width: 8px; height: 8px; border-radius: 50%; background: var(--tiang); box-shadow: 0 0 0 3px rgba(242,181,68,.2); }
+  .chip.siap .titik { background: #3ad29f; box-shadow: 0 0 0 3px rgba(58,210,159,.2); }
+  .chip.gagal .titik { background: #ff6b5e; box-shadow: 0 0 0 3px rgba(255,107,94,.2); }
+  .privasi { margin-left: auto; font-size: 13px; color: #a9c6c2; display: flex; align-items: center; gap: 7px; }
 
-  /* bilah referensi: ringkas, satu baris */
-  .ref { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--garis);
-         border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; }
-  .ref.kosong { background: var(--kuning-muda); border-color: #ecd19a; }
-  .ref .teks { flex: 1 1 260px; font-size: 14px; }
-  .ref .teks b { font-family: var(--judul); font-weight: 600; font-size: 15px; }
-  .ref .teks small { display: block; color: var(--redup); font-size: 13px; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 470px); gap: 48px; align-items: center;
+          padding: 36px 22px 200px; }
+  .pembuka h1 { font: 600 clamp(32px, 4.8vw, 52px)/1.02 var(--judul); font-stretch: semi-condensed; letter-spacing: -.4px;
+                margin: 0 0 18px; max-width: 13ch; text-wrap: balance; }
+  .pembuka p { margin: 0 0 26px; color: #b9d0cc; font-size: 16.5px; max-width: 44ch; }
+  .fakta { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-width: 46ch; }
+  .fakta li { display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: start; color: #a9c3bf; font-size: 14px; }
+  .fakta li b { display: block; color: #fff; font: 600 15.5px/1.3 var(--judul); letter-spacing: .2px; }
+  .fakta svg { margin-top: 2px; color: var(--kabel); }
 
-  /* zona taruh: elemen utama */
-  .zona { position: relative; background: var(--panel); border: 2px dashed #9fc1bc; border-radius: 14px;
-          padding: 40px 24px 30px; text-align: center; transition: border-color .15s, background .15s;
-          background-image: linear-gradient(var(--aqua-muda) 1px, transparent 1px), linear-gradient(90deg, var(--aqua-muda) 1px, transparent 1px);
-          background-size: 28px 28px; background-position: -1px -1px; }
-  .zona.atas { border-color: var(--aqua); background-color: #f3fbfa; }
-  .zona h2 { font: 600 clamp(22px, 4vw, 30px)/1.15 var(--judul); margin: 12px 0 6px; letter-spacing: .2px; }
-  .zona p { margin: 0 auto; max-width: 52ch; color: var(--tinta-2); }
-  .zona .aksi { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 18px 0 14px; }
-  .zona .format { font-size: 13px; color: var(--redup); }
-  .zona .ikon { color: var(--aqua); }
+  /* lembar taruh: kertas kerja di atas peta */
+  .zona { position: relative; background: var(--lembar); color: var(--tinta); border-radius: 18px; padding: 30px 28px 24px;
+          box-shadow: 0 1px 0 rgba(255,255,255,.4) inset, 0 34px 70px -28px rgba(0,0,0,.65);
+          transition: transform .18s, box-shadow .18s; }
+  .zona::before { content: ""; position: absolute; inset: 12px; border: 1.5px dashed #a9c9c3; border-radius: 12px; pointer-events: none;
+                  background-image: linear-gradient(#e7f1ee 1px, transparent 1px), linear-gradient(90deg, #e7f1ee 1px, transparent 1px);
+                  background-size: 22px 22px; background-position: -1px -1px; z-index: 0; transition: border-color .15s, background-color .15s; }
+  .zona > * { position: relative; z-index: 1; }
+  .zona.atas { transform: translateY(-3px) scale(1.01); box-shadow: 0 0 0 4px rgba(25,194,176,.45), 0 40px 80px -28px rgba(0,0,0,.7); }
+  .zona.atas::before { border-color: var(--kabel); border-style: solid; background-color: #eaf8f5; }
+  .zona .ikon { display: block; color: var(--kabel-gelap); margin: 6px auto 4px; }
+  .zona h2 { font: 600 clamp(22px, 2.6vw, 27px)/1.15 var(--judul); text-align: center; margin: 8px 0 6px; }
+  .zona p { margin: 0 auto; max-width: 40ch; color: var(--tinta-2); text-align: center; font-size: 14.5px; }
+  .zona .aksi { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 20px 0 16px; }
+  .zona .format { font-size: 12.5px; color: var(--redup); text-align: center; }
 
-  .tombol { font: 600 15px/1 var(--isi); border-radius: 8px; border: 1.5px solid var(--aqua-gelap); background: var(--aqua-gelap);
-            color: #fff; padding: 11px 18px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center;
-            gap: 8px; min-height: 42px; }
-  .tombol:hover { background: #005d61; border-color: #005d61; }
-  .tombol.kedua { background: #fff; color: var(--aqua-gelap); }
-  .tombol.kedua:hover { background: var(--aqua-muda); }
-  .tombol.kecil { font-size: 14px; padding: 7px 12px; min-height: 34px; }
-  .tombol.bahaya { background: #fff; color: var(--tolak); border-color: #e3b4ae; }
+  /* saat memeriksa / hasil: peta menyempit jadi pita */
+  body:has(#layar-pilih[hidden]) .hero { grid-template-columns: 1fr; padding: 8px 22px 58px; }
+  body:has(#layar-pilih[hidden]) .pembuka h1 { font-size: 24px; max-width: none; margin: 0; }
+  body:has(#layar-pilih[hidden]) .pembuka p, body:has(#layar-pilih[hidden]) .fakta { display: none; }
+  body:has(#layar-pilih[hidden]) .peta .rute { height: 110px; opacity: .55; }
+
+  /* ---------- tombol ---------- */
+  .tombol { font: 600 15px/1 var(--isi); border-radius: 10px; border: 1.5px solid var(--malam); background: var(--malam);
+            color: #fff; padding: 12px 18px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center;
+            gap: 8px; min-height: 44px; transition: background .12s, border-color .12s, color .12s; }
+  .tombol:hover { background: var(--kabel-gelap); border-color: var(--kabel-gelap); }
+  .tombol.kedua { background: #fff; color: var(--malam); border-color: #b9ccc7; }
+  .tombol.kedua:hover { border-color: var(--kabel-gelap); color: var(--kabel-gelap); background: #f1faf8; }
+  .tombol.kecil { font-size: 14px; padding: 7px 12px; min-height: 36px; border-radius: 8px; }
+  .tombol.bahaya { background: #fff; color: var(--tolak); border-color: #e7b9b1; }
   .tombol.bahaya:hover { background: var(--tolak-muda); }
   .tombol[aria-disabled="true"], .tombol:disabled { opacity: .45; cursor: not-allowed; pointer-events: none; }
-  :focus-visible { outline: 3px solid #f5b83d; outline-offset: 2px; border-radius: 6px; }
-  input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-  label:has(+ input[type=file]:focus-visible) { outline: 3px solid #f5b83d; outline-offset: 2px; }
+  .tautan-teks { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; color: var(--kabel-gelap); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 
-  /* proses */
-  .proses { background: var(--panel); border: 1px solid var(--garis); border-radius: 14px; padding: 20px 22px; }
+  /* ---------- isi ---------- */
+  main { position: relative; margin-top: -96px; padding-bottom: 36px; }
+  body:has(#layar-pilih[hidden]) main { margin-top: -40px; }
+
+  /* data referensi = legenda peta */
+  .ref { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 16px; align-items: center; background: var(--panel);
+         border: 1px solid var(--garis); border-radius: 14px; padding: 14px 18px; margin-bottom: 16px;
+         box-shadow: 0 12px 30px -22px rgba(15,42,51,.45); }
+  .ref > svg { color: var(--kabel-gelap); }
+  .ref.kosong { border-color: #e7cf9b; background: linear-gradient(90deg, var(--kuning-muda), #fff 60%); }
+  .ref.kosong > svg { color: var(--kuning); }
+  .ref .teks b { font: 600 16px/1.2 var(--judul); }
+  .ref .teks small { display: block; color: var(--redup); font-size: 13px; }
+  .ref .tbl { display: flex; gap: 8px; }
+  .jenis { grid-column: 2 / -1; display: flex; gap: 6px 18px; flex-wrap: wrap; margin-top: 6px; }
+  .jenis:empty { display: none; }
+  .jenis span { font-size: 13px; color: var(--tinta-2); display: inline-flex; align-items: center; gap: 7px; }
+  .jenis span::before { content: ""; width: 14px; height: 4px; border-radius: 2px; background: var(--kabel); }
+  .jenis span.tidak { color: var(--kuning); }
+  .jenis span.tidak::before { background: none; border-top: 2px dashed var(--tiang); height: 0; }
+
+  /* proses: kabel yang tertarik tiang demi tiang */
+  .proses { background: var(--panel); border: 1px solid var(--garis); border-radius: 16px; padding: 22px 24px;
+            box-shadow: 0 12px 30px -22px rgba(15,42,51,.45); }
   .proses .atas { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
-  .proses h2 { font: 600 20px/1.2 var(--judul); margin: 0; overflow-wrap: anywhere; }
-  .proses .waktu { font-variant-numeric: tabular-nums; color: var(--redup); font-size: 14px; }
-  .bilah { height: 8px; background: #e2ebe8; border-radius: 99px; overflow: hidden; margin: 14px 0 8px; }
-  .bilah > div { height: 100%; width: 0; background: var(--aqua); border-radius: 99px; transition: width .3s; }
-  .tahap { font-size: 14px; color: var(--tinta-2); min-height: 21px; }
+  .proses h2 { font: 600 21px/1.2 var(--judul); margin: 0; overflow-wrap: anywhere; }
+  .proses .waktu { font: 600 15px var(--judul); font-variant-numeric: tabular-nums; color: var(--redup); }
+  .bilah { position: relative; height: 10px; margin: 18px 6px 10px; border-radius: 99px;
+           background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), #c3d3ce calc(10% - 2px) 10%), #e6eeeb; }
+  .bilah > div { position: relative; height: 100%; width: 0; border-radius: 99px; transition: width .35s;
+                 background: linear-gradient(90deg, var(--kabel-gelap), var(--kabel)); box-shadow: 0 0 12px rgba(25,194,176,.55); }
+  .bilah > div::after { content: ""; position: absolute; right: -7px; top: 50%; width: 14px; height: 14px; border-radius: 50%;
+                        transform: translateY(-50%); background: var(--malam); border: 3px solid var(--tiang); }
+  .tahap { font-size: 14px; color: var(--tinta-2); min-height: 22px; }
   details { margin-top: 12px; }
   summary { cursor: pointer; color: var(--redup); font-size: 14px; width: fit-content; }
-  .log { background: var(--tinta); color: #d6e4e2; font: 12px/1.5 Consolas, "Cascadia Mono", monospace; padding: 10px 12px;
-         border-radius: 8px; max-height: 300px; overflow: auto; white-space: pre-wrap; margin-top: 8px; }
-  .log .warn { color: #f7c96b; } .log .err { color: #ff9c92; } .log .step { color: #7fe0d0; }
+  .log { background: var(--malam); color: #d0e2df; font: 12px/1.55 var(--mono); padding: 12px 14px; border-radius: 10px;
+         max-height: 320px; overflow: auto; white-space: pre-wrap; margin-top: 8px; }
+  .log .warn { color: #f7c96b; } .log .err { color: #ff9c92; } .log .step { color: #7fe8d8; }
 
-  /* hasil: cap status adalah momen utama */
-  .hasil { display: grid; gap: 12px; }
-  .ringkas { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .ringkas h2 { font: 600 20px/1.2 var(--judul); margin: 0; }
-  .ringkas .ket { color: var(--redup); font-size: 14px; }
-  .cl { background: var(--panel); border: 1px solid var(--garis); border-radius: 12px; padding: 16px 18px;
-        display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: start; }
-  .cap { font: 700 17px/1 var(--judul); letter-spacing: 1.5px; padding: 9px 12px 8px; border: 3px solid currentColor;
-         border-radius: 6px; transform: rotate(-4deg); margin-top: 4px; text-align: center; min-width: 112px;
+  /* hasil: tiket dengan cap */
+  .hasil { display: grid; gap: 12px; margin-bottom: 16px; }
+  .ringkas { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--panel);
+             border: 1px solid var(--garis); border-radius: 16px; padding: 16px 20px; box-shadow: 0 12px 30px -22px rgba(15,42,51,.45); }
+  .ringkas h2 { font: 600 24px/1.15 var(--judul); margin: 0; }
+  .ringkas .ket { color: var(--redup); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .lagi { display: flex; gap: 8px; flex-wrap: wrap; }
+  .cl { background: var(--panel); border: 1px solid var(--garis); border-radius: 16px; padding: 18px 20px;
+        display: grid; grid-template-columns: 140px 1fr; gap: 6px 22px; align-items: start; }
+  .cl > div:last-child { border-left: 1.5px dashed var(--garis); padding-left: 22px; min-height: 100%; }
+  .cap { font: 700 17px/1 var(--judul); letter-spacing: 1.6px; padding: 10px 10px 9px; border: 3px solid currentColor;
+         border-radius: 6px; transform: rotate(-5deg); margin-top: 6px; text-align: center; justify-self: center; min-width: 118px;
          animation: cap .45s cubic-bezier(.2,.9,.3,1.2) both; }
   .cap.tolak { color: var(--tolak); background: var(--tolak-muda); }
   .cap.terima { color: var(--terima); background: var(--terima-muda); }
   .cap.lain { color: var(--kuning); background: var(--kuning-muda); }
-  @keyframes cap { from { transform: rotate(-12deg) scale(1.35); opacity: 0; } to { transform: rotate(-4deg) scale(1); opacity: 1; } }
-  .cl h3 { margin: 0; font: 600 16px/1.3 var(--judul); overflow-wrap: anywhere; }
-  .cl .alasan { margin: 4px 0 10px; color: var(--tinta-2); font-size: 14px; max-width: 70ch; }
+  @keyframes cap { from { transform: rotate(-14deg) scale(1.4); opacity: 0; } to { transform: rotate(-5deg) scale(1); opacity: 1; } }
+  .cl h3 { margin: 0; font: 600 17px/1.3 var(--judul); overflow-wrap: anywhere; }
+  .cl .alasan { margin: 6px 0 12px; color: var(--tinta-2); font-size: 14px; max-width: 72ch; }
   .cl .tautan { display: flex; gap: 8px; flex-wrap: wrap; }
-  .galat-box { background: var(--tolak-muda); border: 1px solid #efc2bc; border-radius: 12px; padding: 14px 16px; color: #7a1a12; }
-  .lagi { display: flex; gap: 10px; flex-wrap: wrap; }
+  .galat-box { background: var(--tolak-muda); border: 1px solid #efc2bc; border-radius: 14px; padding: 14px 18px; color: #7a1a12; }
 
-  .catatan { margin-top: 22px; font-size: 13px; color: var(--redup); }
-  .catatan summary { font-size: 13px; }
-  .catatan ul { margin: 8px 0 0; padding-left: 18px; }
-  .catatan li { margin: 3px 0; }
-  .jenis { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; margin: 2px 0 0 34px; }
-  .jenis span { font-size: 12.5px; padding: 2px 9px; border-radius: 99px; background: var(--terima-muda); color: var(--terima); }
-  .jenis span.tidak { background: #fff; color: var(--kuning); border: 1px dashed #d9b46a; }
-  .riwayat { margin-top: 18px; background: var(--panel); border: 1px solid var(--garis); border-radius: 12px; padding: 12px 16px; }
-  .riwayat .kepala { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .riwayat h2 { font: 600 16px/1.2 var(--judul); margin: 0; }
-  .riwayat .hitung { font-size: 13px; color: var(--redup); }
+  /* riwayat hari ini */
+  .riwayat { margin-top: 16px; background: var(--panel); border: 1px solid var(--garis); border-radius: 16px; padding: 14px 20px; }
+  .riwayat .kepala { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .riwayat h2 { font: 600 17px/1.2 var(--judul); margin: 0; }
+  .riwayat .hitung { font-size: 13px; color: var(--redup); margin-right: auto; }
   .riwayat .hitung b.r { color: var(--tolak); } .riwayat .hitung b.a { color: var(--terima); }
-  .riwayat ol { list-style: none; margin: 8px 0 0; padding: 0; max-height: 210px; overflow: auto; }
-  .riwayat li { display: grid; grid-template-columns: 46px 74px 1fr; gap: 8px; font-size: 13.5px; padding: 4px 0;
-                border-top: 1px solid #e6eeeb; align-items: baseline; }
+  .riwayat ol { list-style: none; margin: 10px 0 0; padding: 0; max-height: 230px; overflow: auto; }
+  .riwayat li { display: grid; grid-template-columns: 48px 78px 1fr; gap: 10px; font-size: 13.5px; padding: 6px 0;
+                border-top: 1px solid var(--garis-2); align-items: baseline; }
   .riwayat li .jam { color: var(--redup); font-variant-numeric: tabular-nums; }
-  .riwayat li .st { font: 700 12px/1 var(--judul); letter-spacing: .8px; }
+  .riwayat li .st { font: 700 12px/1 var(--judul); letter-spacing: .9px; }
   .riwayat li .st.tolak { color: var(--tolak); } .riwayat li .st.terima { color: var(--terima); } .riwayat li .st.lain { color: var(--kuning); }
   .riwayat li .nm { overflow-wrap: anywhere; }
-  .tautan-teks { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; color: var(--aqua-gelap); cursor: pointer; text-decoration: underline; }
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
+  .catatan { margin-top: 20px; font-size: 13.5px; color: var(--redup); }
+  .catatan ul { margin: 8px 0 0; padding-left: 18px; max-width: 80ch; }
+  .catatan li { margin: 4px 0; }
+  footer { border-top: 1px solid var(--garis); padding: 16px 0 28px; font-size: 12.5px; color: var(--redup); }
+  footer .bungkus { display: flex; gap: 8px 22px; flex-wrap: wrap; }
+
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; gap: 28px; padding: 18px 22px 120px; }
+    .pembuka h1 { max-width: 16ch; }
+  }
   @media (max-width: 560px) {
-    .privasi { margin-left: 0; width: 100%; padding-bottom: 8px; }
+    .bungkus, .hero { padding-left: 16px; padding-right: 16px; }
+    .privasi { margin-left: 0; width: 100%; padding-bottom: 6px; }
+    .fakta { display: none; }
+    .zona { padding: 24px 18px 20px; }
+    .ref { grid-template-columns: 1fr; }
+    .ref > svg { display: none; }
+    .jenis { grid-column: 1; }
     .cl { grid-template-columns: 1fr; }
+    .cl > div:last-child { border-left: 0; padding-left: 0; }
     .cap { justify-self: start; }
-    .zona { padding: 30px 16px 24px; }
+    .rute .rumah, .rute text { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
+    .rute .kabel { stroke-dashoffset: 0; } .rute .tiang { opacity: 1; }
   }
 </style>
 </head>
 <body>
-<header>
-  <div class="bungkus">
-    <h1 class="merek">
-      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="19" r="2.6" fill="#00a3a8"/><circle cx="19" cy="5" r="2.6" fill="#00a3a8"/><path d="M5 19C5 10 10 13 12 12s7-1 7-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+<header class="peta">
+  <svg class="kontur" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <g fill="none" stroke="rgba(255,255,255,.07)" stroke-width="1">
+      <path d="M-40 120C180 60 300 170 520 120S900 20 1240 90"/><path d="M-40 160C170 100 320 220 540 160S910 60 1240 140"/>
+      <path d="M-40 205C160 150 340 270 560 205S920 105 1240 190"/><path d="M-40 255C150 205 360 320 580 255S930 160 1240 245"/>
+      <path d="M760 360c60-40 170-40 210 10s-30 110-120 100-150-70-90-110z"/><path d="M720 365c80-70 240-60 290 15s-50 160-170 145-210-95-120-160z"/>
+      <path d="M90 420c70-50 190-30 210 30s-90 90-160 70-110-60-50-100z"/>
+    </g>
+  </svg>
+  <svg class="rute" viewBox="0 0 1200 230" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <path class="drop" d="M360 120 L332 82 M360 120 L390 84 M560 158 L534 196 M560 158 L590 198 M780 128 L752 92 M780 128 L812 90 M990 96 L1018 132"/>
+    <g class="rumah"><rect x="324" y="72" width="16" height="12" rx="2"/><rect x="382" y="74" width="16" height="12" rx="2"/><rect x="526" y="196" width="16" height="12" rx="2"/>
+      <rect x="582" y="198" width="16" height="12" rx="2"/><rect x="744" y="82" width="16" height="12" rx="2"/><rect x="804" y="80" width="16" height="12" rx="2"/><rect x="1010" y="132" width="16" height="12" rx="2"/></g>
+    <path class="kabel" d="M110 186 C200 180 270 118 360 120 S480 160 560 158 S690 124 780 128 S920 92 990 96 S1120 120 1230 108"/>
+    <rect class="olt" x="98" y="174" width="24" height="24" rx="4"/><text x="92" y="218">OLT</text>
+    <circle class="tiang" cx="360" cy="120" r="7" style="animation-delay:.9s"/><circle class="tiang" cx="560" cy="158" r="7" style="animation-delay:1.25s"/>
+    <circle class="tiang" cx="780" cy="128" r="7" style="animation-delay:1.6s"/><circle class="tiang" cx="990" cy="96" r="7" style="animation-delay:1.95s"/>
+    <text x="1004" y="84">FDT</text>
+  </svg>
+
+  <div class="bungkus atasbar">
+    <div class="merek">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="18" width="8" height="8" rx="2" fill="#f2b544"/><path d="M6 18C6 10 13 15 15 10s5-6 7-6" fill="none" stroke="#19c2b0" stroke-width="2.4" stroke-linecap="round"/><circle cx="22" cy="5" r="3.2" fill="#0f2a33" stroke="#f2b544" stroke-width="2"/></svg>
       Seranta
-    </h1>
+    </div>
     <span class="chip" id="chip" role="status"><span class="titik"></span><span id="chip-teks">Memuat mesin…</span></span>
     <span class="privasi">
       <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10V7a6 6 0 0 1 12 0v3h1a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1zm2 0h8V7a4 4 0 0 0-8 0z" fill="currentColor"/></svg>
       Diproses di laptop ini, tidak diunggah
     </span>
   </div>
+
+  <div class="bungkus hero">
+    <div class="pembuka">
+      <h1>Survei masuk, reject atau approve keluar.</h1>
+      <p>Periksa KMZ, HPDB, BAKP, TSSR dan foto evidence satu cluster atau satu batch sekaligus, dengan aturan yang sama persis seperti plugin QGIS.</p>
+      <ul class="fakta">
+        <li><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span><b>Hasil sama dengan QGIS</b>Mesin dari rilis resmi bertanda tangan, bukan tiruan.</span></li>
+        <li><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3M5.5 10h13v10h-13z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          <span><b>Data tetap di laptop</b>Tidak ada berkas yang diunggah ke server mana pun.</span></li>
+        <li><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z M8 13h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+          <span><b>Folder, ZIP atau RAR</b>Satu cluster atau banyak cluster, arsip di dalam arsip pun dibuka.</span></li>
+      </ul>
+    </div>
+
+    <section id="layar-pilih" aria-labelledby="zona-judul">
+      <div class="zona" id="zona">
+        <svg class="ikon" width="46" height="46" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 17v-5m0 0l-2.3 2.3M12 12l2.3 2.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <h2 id="zona-judul">Seret folder cluster ke sini</h2>
+        <p>Pemeriksaan langsung berjalan begitu data dilepas. Satu cluster, folder berisi banyak cluster, atau arsip.</p>
+        <div class="aksi">
+          <label class="tombol" for="pilih-folder">Pilih folder</label>
+          <input type="file" id="pilih-folder" webkitdirectory multiple>
+          <label class="tombol kedua" for="pilih-zip">Pilih ZIP/RAR</label>
+          <input type="file" id="pilih-zip" accept=".zip,.rar,.7z">
+        </div>
+        <div class="format">KMZ/KML, HPDB .xlsx, BAKP .pdf, TSSR .docx, foto evidence, arsip .zip/.rar/.7z</div>
+      </div>
+    </section>
+  </div>
 </header>
 
 <main class="bungkus">
   <section class="ref" id="ref" aria-labelledby="ref-judul">
-    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
     <div class="teks">
       <b id="ref-judul">Data referensi</b>
       <small id="ref-status">Memeriksa data yang tersimpan di browser…</small>
     </div>
-    <label class="tombol kedua kecil" for="pilih-ref" id="tbl-ref">Pilih folder</label>
-    <input type="file" id="pilih-ref" webkitdirectory multiple>
-    <button class="tombol bahaya kecil" id="hapus-ref" hidden>Hapus</button>
-    <div class="jenis" id="ref-jenis" aria-label="Kelengkapan data referensi"></div>
-  </section>
-
-  <section id="layar-pilih" aria-labelledby="zona-judul">
-    <div class="zona" id="zona">
-      <svg class="ikon" width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <h2 id="zona-judul">Seret folder cluster ke sini</h2>
-      <p>Satu cluster, folder berisi banyak cluster, atau arsip ZIP/RAR (boleh berisi banyak folder). Pemeriksaan langsung berjalan.</p>
-      <div class="aksi">
-        <label class="tombol" for="pilih-folder">Pilih folder</label>
-        <input type="file" id="pilih-folder" webkitdirectory multiple>
-        <label class="tombol kedua" for="pilih-zip">Pilih ZIP/RAR</label>
-        <input type="file" id="pilih-zip" accept=".zip,.rar,.7z">
-      </div>
-      <div class="format">KMZ/KML, HPDB (.xlsx), BAKP (.pdf), TSSR (.docx), foto evidence, arsip .zip/.rar/.7z</div>
+    <div class="tbl">
+      <label class="tombol kedua kecil" for="pilih-ref" id="tbl-ref">Pilih folder</label>
+      <input type="file" id="pilih-ref" webkitdirectory multiple>
+      <button class="tombol bahaya kecil" id="hapus-ref" hidden>Hapus</button>
     </div>
+    <div class="jenis" id="ref-jenis" aria-label="Kelengkapan data referensi"></div>
   </section>
 
   <section id="layar-proses" class="proses" hidden aria-labelledby="proses-judul">
@@ -200,13 +303,14 @@
     <ul>
       <li>Mesin pemeriksa sama dengan plugin QGIS Seranta resmi (versi <span id="versi-mesin">—</span>), aturan dan hasilnya sama.</li>
       <li>Internet hanya dipakai untuk memuat aplikasi dan data jalan OpenStreetMap. Data survei dan referensi tetap di laptop ini.</li>
-      <li>Pertama kali butuh ±1 menit untuk memuat; setelah itu cepat. Pemeriksaan pertama dengan Funnel baru juga lebih lama (sekali per versi Funnel).</li>
+      <li>Pertama kali butuh ±1 menit untuk memuat; setelah itu cepat. Pemeriksaan pertama dengan data referensi baru juga lebih lama (sekali per versi berkas).</li>
       <li>Arsip .zip/.rar/.7z dibuka otomatis, juga yang ada di dalam folder atau di dalam arsip lain. RAR terpecah (part1, part2, …) dan arsip berpassword perlu diekstrak manual dulu.</li>
       <li>Excel lama .xls belum bisa dibaca: simpan ulang sebagai .xlsx.</li>
       <li>Jangan tutup tab ini selama pemeriksaan berjalan.</li>
     </ul>
   </details>
 </main>
+<footer><div class="bungkus"><span>Seranta Web</span><span>Data jalan © kontributor OpenStreetMap (ODbL)</span><span>Pembuka arsip: libarchive.js (MIT)</span></div></footer>
 
 <script>
 "use strict";
@@ -390,6 +494,42 @@ function mulaiProses(judul) {
 const TIPE = { html: "text/html", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
 const url = (buf, tipe) => URL.createObjectURL(new Blob([buf], { type: tipe }));
+const PENTING = /\.(html?|docx|xlsx)$/i;
+const TIPE_MAYA = { html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", csv: "text/csv; charset=utf-8",
+  txt: "text/plain; charset=utf-8", json: "application/json", pdf: "application/pdf", png: "image/png", jpg: "image/jpeg",
+  jpeg: "image/jpeg", kml: "application/vnd.google-earth.kml+xml", kmz: "application/vnd.google-earth.kmz", ...TIPE };
+/* "Folder maya" (sw.js): berkas hasil disajikan di ./hasil/<id>/... agar laporan HTML bekerja seperti dibuka dari
+   folder: tombol Word di dalam laporan, peta, salin koordinat, unduh CSV. Disimpan di Cache Storage browser. */
+let swSiap = null;
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  swSiap = navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).catch(() => null);
+}
+const kunciMaya = (u) => {
+  const x = new URL(u, location.href);
+  let p = x.pathname;
+  try { p = decodeURIComponent(p); } catch (_) {}
+  return x.origin + "/__hasil__/" + encodeURIComponent(p);
+};
+const jalurMaya = (dasar, rel) => dasar + rel.split("/").map(encodeURIComponent).join("/");
+async function simpanMaya(berkas) {
+  if (!swSiap || !("caches" in window)) return null;
+  try {
+    const reg = await Promise.race([swSiap, new Promise((r) => setTimeout(() => r(null), 4000))]);
+    if (!reg || !reg.active) return null;
+    const id = Date.now().toString(36);
+    const dasar = new URL("hasil/" + id + "/", location.href).href;
+    const c = await caches.open("seranta-hasil-" + id);
+    await Promise.all(berkas.map((p) => {
+      const ext = p.path.split(".").pop().toLowerCase();
+      return c.put(kunciMaya(jalurMaya(dasar, p.path)),
+                   new Response(new Blob([p.data]), { headers: { "Content-Type": TIPE_MAYA[ext] || "application/octet-stream" } }));
+    }));
+    const lama = (await caches.keys()).filter((k) => k.startsWith("seranta-hasil-")).sort((a, b) =>
+      parseInt(b.slice(14), 36) - parseInt(a.slice(14), 36));
+    for (const k of lama.slice(5)) await caches.delete(k);     // simpan 5 pemeriksaan terakhir saja
+    return dasar;
+  } catch (_) { return null; }
+}
 let urlLama = [];
 function tautan(teks, href, opsi) {
   const a = document.createElement("a");
@@ -422,8 +562,9 @@ function tombolSalin(teks, isi) {
   b.onclick = () => salin(isi(), b);
   return b;
 }
-function tampilHasil(m) {
+async function tampilHasil(m) {
   clearInterval(jamId);
+  const maya = (m.penting || []).length ? await simpanMaya(m.penting) : null;
   sibuk = false;
   urlLama.forEach(URL.revokeObjectURL); urlLama = [];
   const h = $("layar-hasil");
@@ -450,7 +591,11 @@ function tampilHasil(m) {
     g.innerHTML = "<b>Tidak selesai:</b> " + esc(m.galat || "galat tidak diketahui") + "<br>Buka “Catatan proses” di bawah untuk rinciannya, lalu periksa kembali isi folder.";
     h.appendChild(g);
   }
-  const sisa = [...(m.penting || [])];
+  const sisa = (m.penting || []).filter((p) => PENTING.test(p.path));
+  const buka = (p, tipe) => {           // laporan HTML: dari folder maya bila ada (tautan di dalamnya ikut jalan)
+    if (maya) return jalurMaya(maya, p.path);
+    const u = url(p.data, tipe); urlLama.push(u); return u;
+  };
   for (const c of klaster) {
     const kartu = document.createElement("article");
     kartu.className = "cl";
@@ -465,8 +610,8 @@ function tampilHasil(m) {
     for (const p of milik) {
       sisa.splice(sisa.indexOf(p), 1);
       const nama = p.path.split("/").pop(), ext = nama.split(".").pop().toLowerCase();
-      const u = url(p.data, TIPE[ext] || "application/octet-stream"); urlLama.push(u);
-        const a = ext.startsWith("htm") ? tautan(labelBerkas(nama), u, { utama: true }) : tautan(labelBerkas(nama), u, { unduh: nama });
+      const u = buka(p, TIPE[ext] || "application/octet-stream");
+      const a = ext.startsWith("htm") ? tautan(labelBerkas(nama), u, { utama: true }) : tautan(labelBerkas(nama), u, { unduh: nama });
       if (ext.startsWith("htm")) wadah.insertBefore(a, wadah.firstChild); else wadah.appendChild(a);
     }
     h.appendChild(kartu);
@@ -477,7 +622,7 @@ function tampilHasil(m) {
     kartu.innerHTML = "<div></div><div><h3>Laporan gabungan</h3><div class='tautan'></div></div>";
     for (const p of sisa) {
       const nama = p.path.split("/").pop(), ext = nama.split(".").pop().toLowerCase();
-      const u = url(p.data, TIPE[ext] || "application/octet-stream"); urlLama.push(u);
+      const u = buka(p, TIPE[ext] || "application/octet-stream");
       kartu.querySelector(".tautan").appendChild(ext.startsWith("htm") ? tautan(nama, u, { utama: true }) : tautan(nama, u, { unduh: nama }));
     }
     h.appendChild(kartu);
