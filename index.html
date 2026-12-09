@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seranta — Survey QC di browser</title>
+<meta name="description" content="Survey QC data cluster FTTH langsung di browser. Berkas tidak diunggah.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://overpass-api.de https://overpass.private.coffee; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'">
+<style>
+  :root {
+    --tinta: #12343b; --tinta-2: #3d5a60; --redup: #5b7075; --kertas: #eef3f1; --panel: #ffffff;
+    --garis: #cfdcd8; --aqua: #00a3a8; --aqua-gelap: #007479; --aqua-muda: #dff3f2;
+    --tolak: #b42318; --tolak-muda: #fdecea; --terima: #18794e; --terima-muda: #e5f4ec; --kuning: #8a5300; --kuning-muda: #fff4dc;
+    --judul: "Bahnschrift", "DIN Alternate", "Barlow", "Segoe UI", system-ui, sans-serif;
+    --isi: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--kertas); color: var(--tinta); font: 15px/1.5 var(--isi); }
+  a { color: var(--aqua-gelap); }
+  .bungkus { max-width: 800px; margin: 0 auto; padding: 0 18px; }
+
+  header { background: var(--tinta); color: #fff; }
+  header .bungkus { display: flex; align-items: center; gap: 14px; min-height: 56px; flex-wrap: wrap; }
+  .merek { font: 600 21px/1 var(--judul); letter-spacing: .5px; display: flex; align-items: center; gap: 9px; margin: 0; }
+  .merek svg { flex: none; }
+  .chip { font-size: 13px; padding: 3px 10px; border-radius: 99px; background: rgba(255,255,255,.1); color: #d5e6e4;
+          display: inline-flex; align-items: center; gap: 7px; }
+  .chip .titik { width: 8px; height: 8px; border-radius: 50%; background: #f5b83d; }
+  .chip.siap .titik { background: #3ad29f; }
+  .chip.gagal .titik { background: #ff6b5e; }
+  .privasi { margin-left: auto; font-size: 13px; color: #b9d2cf; display: flex; align-items: center; gap: 6px; }
+
+  main { padding: 18px 0 40px; }
+
+  /* bilah referensi: ringkas, satu baris */
+  .ref { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--garis);
+         border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; }
+  .ref.kosong { background: var(--kuning-muda); border-color: #ecd19a; }
+  .ref .teks { flex: 1 1 260px; font-size: 14px; }
+  .ref .teks b { font-family: var(--judul); font-weight: 600; font-size: 15px; }
+  .ref .teks small { display: block; color: var(--redup); font-size: 13px; }
+
+  /* zona taruh: elemen utama */
+  .zona { position: relative; background: var(--panel); border: 2px dashed #9fc1bc; border-radius: 14px;
+          padding: 40px 24px 30px; text-align: center; transition: border-color .15s, background .15s;
+          background-image: linear-gradient(var(--aqua-muda) 1px, transparent 1px), linear-gradient(90deg, var(--aqua-muda) 1px, transparent 1px);
+          background-size: 28px 28px; background-position: -1px -1px; }
+  .zona.atas { border-color: var(--aqua); background-color: #f3fbfa; }
+  .zona h2 { font: 600 clamp(22px, 4vw, 30px)/1.15 var(--judul); margin: 12px 0 6px; letter-spacing: .2px; }
+  .zona p { margin: 0 auto; max-width: 52ch; color: var(--tinta-2); }
+  .zona .aksi { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 18px 0 14px; }
+  .zona .format { font-size: 13px; color: var(--redup); }
+  .zona .ikon { color: var(--aqua); }
+
+  .tombol { font: 600 15px/1 var(--isi); border-radius: 8px; border: 1.5px solid var(--aqua-gelap); background: var(--aqua-gelap);
+            color: #fff; padding: 11px 18px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center;
+            gap: 8px; min-height: 42px; }
+  .tombol:hover { background: #005d61; border-color: #005d61; }
+  .tombol.kedua { background: #fff; color: var(--aqua-gelap); }
+  .tombol.kedua:hover { background: var(--aqua-muda); }
+  .tombol.kecil { font-size: 14px; padding: 7px 12px; min-height: 34px; }
+  .tombol.bahaya { background: #fff; color: var(--tolak); border-color: #e3b4ae; }
+  .tombol.bahaya:hover { background: var(--tolak-muda); }
+  .tombol[aria-disabled="true"], .tombol:disabled { opacity: .45; cursor: not-allowed; pointer-events: none; }
+  :focus-visible { outline: 3px solid #f5b83d; outline-offset: 2px; border-radius: 6px; }
+  input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  label:has(+ input[type=file]:focus-visible) { outline: 3px solid #f5b83d; outline-offset: 2px; }
+
+  /* proses */
+  .proses { background: var(--panel); border: 1px solid var(--garis); border-radius: 14px; padding: 20px 22px; }
+  .proses .atas { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  .proses h2 { font: 600 20px/1.2 var(--judul); margin: 0; overflow-wrap: anywhere; }
+  .proses .waktu { font-variant-numeric: tabular-nums; color: var(--redup); font-size: 14px; }
+  .bilah { height: 8px; background: #e2ebe8; border-radius: 99px; overflow: hidden; margin: 14px 0 8px; }
+  .bilah > div { height: 100%; width: 0; background: var(--aqua); border-radius: 99px; transition: width .3s; }
+  .tahap { font-size: 14px; color: var(--tinta-2); min-height: 21px; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--redup); font-size: 14px; width: fit-content; }
+  .log { background: var(--tinta); color: #d6e4e2; font: 12px/1.5 Consolas, "Cascadia Mono", monospace; padding: 10px 12px;
+         border-radius: 8px; max-height: 300px; overflow: auto; white-space: pre-wrap; margin-top: 8px; }
+  .log .warn { color: #f7c96b; } .log .err { color: #ff9c92; } .log .step { color: #7fe0d0; }
+
+  /* hasil: cap status adalah momen utama */
+  .hasil { display: grid; gap: 12px; }
+  .ringkas { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .ringkas h2 { font: 600 20px/1.2 var(--judul); margin: 0; }
+  .ringkas .ket { color: var(--redup); font-size: 14px; }
+  .cl { background: var(--panel); border: 1px solid var(--garis); border-radius: 12px; padding: 16px 18px;
+        display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: start; }
+  .cap { font: 700 17px/1 var(--judul); letter-spacing: 1.5px; padding: 9px 12px 8px; border: 3px solid currentColor;
+         border-radius: 6px; transform: rotate(-4deg); margin-top: 4px; text-align: center; min-width: 112px;
+         animation: cap .45s cubic-bezier(.2,.9,.3,1.2) both; }
+  .cap.tolak { color: var(--tolak); background: var(--tolak-muda); }
+  .cap.terima { color: var(--terima); background: var(--terima-muda); }
+  .cap.lain { color: var(--kuning); background: var(--kuning-muda); }
+  @keyframes cap { from { transform: rotate(-12deg) scale(1.35); opacity: 0; } to { transform: rotate(-4deg) scale(1); opacity: 1; } }
+  .cl h3 { margin: 0; font: 600 16px/1.3 var(--judul); overflow-wrap: anywhere; }
+  .cl .alasan { margin: 4px 0 10px; color: var(--tinta-2); font-size: 14px; max-width: 70ch; }
+  .cl .tautan { display: flex; gap: 8px; flex-wrap: wrap; }
+  .galat-box { background: var(--tolak-muda); border: 1px solid #efc2bc; border-radius: 12px; padding: 14px 16px; color: #7a1a12; }
+  .lagi { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  .catatan { margin-top: 22px; font-size: 13px; color: var(--redup); }
+  .catatan summary { font-size: 13px; }
+  .catatan ul { margin: 8px 0 0; padding-left: 18px; }
+  .catatan li { margin: 3px 0; }
+  .jenis { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; margin: 2px 0 0 34px; }
+  .jenis span { font-size: 12.5px; padding: 2px 9px; border-radius: 99px; background: var(--terima-muda); color: var(--terima); }
+  .jenis span.tidak { background: #fff; color: var(--kuning); border: 1px dashed #d9b46a; }
+  .riwayat { margin-top: 18px; background: var(--panel); border: 1px solid var(--garis); border-radius: 12px; padding: 12px 16px; }
+  .riwayat .kepala { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .riwayat h2 { font: 600 16px/1.2 var(--judul); margin: 0; }
+  .riwayat .hitung { font-size: 13px; color: var(--redup); }
+  .riwayat .hitung b.r { color: var(--tolak); } .riwayat .hitung b.a { color: var(--terima); }
+  .riwayat ol { list-style: none; margin: 8px 0 0; padding: 0; max-height: 210px; overflow: auto; }
+  .riwayat li { display: grid; grid-template-columns: 46px 74px 1fr; gap: 8px; font-size: 13.5px; padding: 4px 0;
+                border-top: 1px solid #e6eeeb; align-items: baseline; }
+  .riwayat li .jam { color: var(--redup); font-variant-numeric: tabular-nums; }
+  .riwayat li .st { font: 700 12px/1 var(--judul); letter-spacing: .8px; }
+  .riwayat li .st.tolak { color: var(--tolak); } .riwayat li .st.terima { color: var(--terima); } .riwayat li .st.lain { color: var(--kuning); }
+  .riwayat li .nm { overflow-wrap: anywhere; }
+  .tautan-teks { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; color: var(--aqua-gelap); cursor: pointer; text-decoration: underline; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (max-width: 560px) {
+    .privasi { margin-left: 0; width: 100%; padding-bottom: 8px; }
+    .cl { grid-template-columns: 1fr; }
+    .cap { justify-self: start; }
+    .zona { padding: 30px 16px 24px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="bungkus">
+    <h1 class="merek">
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="19" r="2.6" fill="#00a3a8"/><circle cx="19" cy="5" r="2.6" fill="#00a3a8"/><path d="M5 19C5 10 10 13 12 12s7-1 7-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+      Seranta
+    </h1>
+    <span class="chip" id="chip" role="status"><span class="titik"></span><span id="chip-teks">Memuat mesin…</span></span>
+    <span class="privasi">
+      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10V7a6 6 0 0 1 12 0v3h1a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1zm2 0h8V7a4 4 0 0 0-8 0z" fill="currentColor"/></svg>
+      Diproses di laptop ini, tidak diunggah
+    </span>
+  </div>
+</header>
+
+<main class="bungkus">
+  <section class="ref" id="ref" aria-labelledby="ref-judul">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    <div class="teks">
+      <b id="ref-judul">Data referensi</b>
+      <small id="ref-status">Memeriksa data yang tersimpan di browser…</small>
+    </div>
+    <label class="tombol kedua kecil" for="pilih-ref" id="tbl-ref">Pilih folder</label>
+    <input type="file" id="pilih-ref" webkitdirectory multiple>
+    <button class="tombol bahaya kecil" id="hapus-ref" hidden>Hapus</button>
+    <div class="jenis" id="ref-jenis" aria-label="Kelengkapan data referensi"></div>
+  </section>
+
+  <section id="layar-pilih" aria-labelledby="zona-judul">
+    <div class="zona" id="zona">
+      <svg class="ikon" width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h2 id="zona-judul">Seret folder cluster ke sini</h2>
+      <p>Satu cluster atau folder berisi banyak cluster sekaligus. Pemeriksaan langsung berjalan.</p>
+      <div class="aksi">
+        <label class="tombol" for="pilih-folder">Pilih folder</label>
+        <input type="file" id="pilih-folder" webkitdirectory multiple>
+        <label class="tombol kedua" for="pilih-zip">Pilih ZIP</label>
+        <input type="file" id="pilih-zip" accept=".zip,application/zip">
+      </div>
+      <div class="format">KMZ/KML, HPDB (.xlsx), BAKP (.pdf), TSSR (.docx), foto evidence</div>
+    </div>
+  </section>
+
+  <section id="layar-proses" class="proses" hidden aria-labelledby="proses-judul">
+    <div class="atas"><h2 id="proses-judul">Memeriksa…</h2><span class="waktu" id="waktu">0:00</span></div>
+    <div class="bilah" role="progressbar" aria-label="Kemajuan pemeriksaan" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bilah-wadah"><div id="bilah"></div></div>
+    <div class="tahap" id="tahap" aria-live="polite"></div>
+    <details><summary>Catatan proses</summary><div class="log" id="log" role="log"></div></details>
+  </section>
+
+  <section id="layar-hasil" class="hasil" hidden aria-labelledby="hasil-judul" tabindex="-1"></section>
+
+  <section class="riwayat" id="riwayat" hidden aria-labelledby="riwayat-judul">
+    <div class="kepala"><h2 id="riwayat-judul">Diperiksa hari ini</h2>
+      <span class="hitung" id="riwayat-hitung"></span>
+      <button class="tautan-teks" id="riwayat-salin">Salin</button>
+      <button class="tautan-teks" id="riwayat-hapus">Kosongkan</button></div>
+    <ol id="riwayat-daftar"></ol>
+  </section>
+
+  <details class="catatan">
+    <summary>Tentang pemeriksaan ini</summary>
+    <ul>
+      <li>Mesin pemeriksa sama dengan plugin QGIS Seranta resmi (versi <span id="versi-mesin">—</span>), aturan dan hasilnya sama.</li>
+      <li>Internet hanya dipakai untuk memuat aplikasi dan data jalan OpenStreetMap. Data survei dan referensi tetap di laptop ini.</li>
+      <li>Pertama kali butuh ±1 menit untuk memuat; setelah itu cepat. Pemeriksaan pertama dengan Funnel baru juga lebih lama (sekali per versi Funnel).</li>
+      <li>Berkas .rar dan Excel lama .xls belum bisa dibaca: ekstrak/simpan ulang sebagai .xlsx dulu.</li>
+      <li>Jangan tutup tab ini selama pemeriksaan berjalan.</li>
+    </ul>
+  </details>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const pekerja = new Worker("worker.js");
+let siap = false, sibuk = false, antre = null, jamMulai = 0, jamId = 0, refAda = false;
+
+const ukuran = (b) => b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : b > 1e6 ? Math.round(b / 1e6) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ABAI = /(^|\/)(\.[^/]*|~\$[^/]*|thumbs\.db|desktop\.ini)$/i;
+
+function chip(teks, kelas) { $("chip-teks").textContent = teks; $("chip").className = "chip " + (kelas || ""); }
+function tampil(layar) { for (const id of ["layar-pilih", "layar-proses", "layar-hasil"]) $(id).hidden = id !== layar; }
+const JENIS = [["Funnel", /funnel/i], ["Design Lite", /design\s*lite/i], ["FINDIM", /findim|attribute/i],
+               ["Obstacle", /obstacle|rel\s*kai|tol/i]];
+function umurHari(nama, ubah) {
+  const m = nama.match(/(\d{2})[-_. ]?(\d{2})[-_. ]?(20\d{2})/);
+  let t = m ? new Date(+m[3], +m[2] - 1, +m[1]).getTime() : ubah;
+  if (!t || isNaN(t)) return null;
+  return Math.max(0, Math.floor((Date.now() - t) / 864e5));
+}
+function gambarJenis() {
+  const w = $("ref-jenis");
+  w.innerHTML = "";
+  if (!refAda) return;
+  let meta = [];
+  try { meta = JSON.parse(localStorage.getItem("seranta_ref_meta") || "[]"); } catch (_) { meta = []; }
+  for (const [label, re] of JENIS) {
+    const f = meta.filter((x) => re.test(x.nama.split("/").pop()));
+    const s = document.createElement("span");
+    if (!f.length) { s.className = "tidak"; s.textContent = label + ": tidak ada"; s.title = "Pemeriksaan yang memakai " + label + " dilewati"; }
+    else {
+      const umur = Math.min(...f.map((x) => umurHari(x.nama.split("/").pop(), x.ubah)).filter((x) => x !== null));
+      s.textContent = "✓ " + label + (isFinite(umur) ? " · " + (umur === 0 ? "hari ini" : umur + " hari") : "");
+    }
+    w.appendChild(s);
+  }
+}
+function setRef(r) {
+  refAda = !!(r && r.n);
+  $("ref").classList.toggle("kosong", !refAda);
+  $("ref-status").textContent = refAda ? "Tersimpan di browser ini: " + r.n + " berkas (" + ukuran(r.ukuran) + ")"
+    : "Belum ada. Pilih folder berisi Funnel, Design Lite, FINDIM dan Obstacle — cukup sekali.";
+  $("tbl-ref").textContent = refAda ? "Ganti" : "Pilih folder";
+  $("hapus-ref").hidden = !refAda;
+  gambarJenis();
+}
+function catat(jenis, teks) {
+  const log = $("log"), d = document.createElement("div");
+  d.className = jenis; d.textContent = teks; log.appendChild(d);
+  if (log.childNodes.length > 3000) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+  if (jenis === "step" && teks.trim()) $("tahap").textContent = teks.trim();
+}
+
+/* ---------- membaca berkas: input folder, input ZIP, atau seret-taruh ---------- */
+async function dariDaftar(files) {
+  const out = [];
+  for (const f of files) {
+    const p = f.webkitRelativePath || f.name;
+    if (!ABAI.test(p)) out.push({ path: p, file: f });
+  }
+  return out;
+}
+function bacaEntri(entri, awalan, out) {
+  return new Promise((ok) => {
+    if (entri.isFile) {
+      entri.file((f) => { const p = awalan + f.name; if (!ABAI.test(p)) out.push({ path: p, file: f }); ok(); }, () => ok());
+    } else if (entri.isDirectory) {
+      const r = entri.createReader(), semua = [];
+      const baca = () => r.readEntries(async (xs) => {
+        if (!xs.length) { for (const x of semua) await bacaEntri(x, awalan + entri.name + "/", out); ok(); }
+        else { semua.push(...xs); baca(); }
+      }, () => ok());
+      baca();
+    } else ok();
+  });
+}
+async function muatBuffer(daftar) {
+  const out = [];
+  for (const x of daftar) out.push({ path: x.path, data: await x.file.arrayBuffer() });
+  return out;
+}
+
+/* ---------- menjalankan ---------- */
+async function siapkanData(daftar) {
+  if (!daftar.length) return;
+  const zipTunggal = daftar.length === 1 && !daftar[0].path.includes("/") && /\.zip$/i.test(daftar[0].path);
+  const puncak = new Set(daftar.map((x) => x.path.split("/")[0]));
+  let akar = "", arsip = "";
+  if (zipTunggal) arsip = daftar[0].path;
+  else if (puncak.size === 1 && daftar.every((x) => x.path.includes("/"))) akar = [...puncak][0];
+  else { akar = "Data survei"; for (const x of daftar) x.path = akar + "/" + x.path; }
+  const judul = arsip || akar;
+  mulaiProses(judul);
+  $("tahap").textContent = "Membaca " + daftar.length + " berkas…";
+  const berkas = await muatBuffer(daftar);
+  const tugas = { t: "jalan", berkas, akar, arsip, judul };
+  if (siap) kirimTugas(tugas); else { antre = tugas; $("tahap").textContent = "Menunggu mesin selesai dimuat…"; }
+}
+function kirimTugas(tg) {
+  catat("step", "Memeriksa " + tg.judul);
+  pekerja.postMessage({ t: "jalan", berkas: tg.berkas, akar: tg.akar, arsip: tg.arsip }, tg.berkas.map((x) => x.data));
+}
+function mulaiProses(judul) {
+  sibuk = true;
+  $("proses-judul").textContent = judul;
+  $("log").textContent = ""; $("bilah").style.width = "0"; $("bilah-wadah").setAttribute("aria-valuenow", "0");
+  tampil("layar-proses");
+  jamMulai = performance.now();
+  clearInterval(jamId);
+  jamId = setInterval(() => {
+    const s = Math.round((performance.now() - jamMulai) / 1000);
+    $("waktu").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }, 1000);
+}
+
+/* ---------- hasil ---------- */
+const TIPE = { html: "text/html", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+               xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
+const url = (buf, tipe) => URL.createObjectURL(new Blob([buf], { type: tipe }));
+let urlLama = [];
+function tautan(teks, href, opsi) {
+  const a = document.createElement("a");
+  a.className = "tombol kecil " + (opsi.utama ? "" : "kedua");
+  a.href = href; a.textContent = teks;
+  if (opsi.unduh) a.download = opsi.unduh; else { a.target = "_blank"; a.rel = "noopener"; }
+  return a;
+}
+function labelBerkas(nama) {
+  if (/_RINGKASAN_QC\.html?$/i.test(nama)) return "Buka laporan";
+  if (/_LAPORAN_QC\.docx$/i.test(nama)) return "Word 1 halaman";
+  if (/_RINCIAN_TEMUAN\.docx$/i.test(nama)) return "Word rincian";
+  if (/^HPDB/i.test(nama) && /\.xlsx$/i.test(nama)) return "HPDB perbaikan";
+  return nama;
+}
+async function salin(teks, tombol) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(teks); ok = true; } catch (_) {
+    const ta = document.createElement("textarea"); ta.value = teks; document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand("copy"); } catch (_) {} ta.remove();
+  }
+  const asli = tombol.textContent;
+  tombol.textContent = ok ? "Tersalin" : "Gagal menyalin";
+  setTimeout(() => { tombol.textContent = asli; }, 1500);
+}
+const tsv = (xs) => "Cluster\tStatus\tRemarks\n" + xs.map((c) => [c.cluster, c.status, c.remarks || ""].map((v) => String(v).replace(/[\t\n]+/g, " ")).join("\t")).join("\n");
+function tombolSalin(teks, isi) {
+  const b = document.createElement("button");
+  b.className = "tombol kecil kedua"; b.type = "button"; b.textContent = teks;
+  b.onclick = () => salin(isi(), b);
+  return b;
+}
+function tampilHasil(m) {
+  clearInterval(jamId);
+  sibuk = false;
+  urlLama.forEach(URL.revokeObjectURL); urlLama = [];
+  const h = $("layar-hasil");
+  h.innerHTML = "";
+  const klaster = m.cluster || [];
+  const top = document.createElement("div");
+  top.className = "ringkas";
+  const rej = klaster.filter((c) => /^REJECT/i.test(c.status)).length;
+  top.innerHTML = "<div><h2 id='hasil-judul'>" + (m.ok ? (klaster.length > 1 ? klaster.length + " cluster diperiksa" : "Hasil pemeriksaan") : "Pemeriksaan berhenti") +
+    "</h2><span class='ket'>" + (klaster.length > 1 ? rej + " reject, " + (klaster.length - rej) + " lainnya · " : "") + m.detik + " detik</span></div>";
+  const lagi = document.createElement("div");
+  lagi.className = "lagi";
+  if (klaster.length > 1) lagi.appendChild(tombolSalin("Salin tabel", () => tsv(klaster)));
+  if (m.n) { const z = url(m.zip, "application/zip"); urlLama.push(z); lagi.appendChild(tautan("Unduh semua (ZIP)", z, { unduh: "Hasil_Survey_QC.zip" })); }
+  const ulang = document.createElement("button");
+  ulang.className = "tombol kecil"; ulang.textContent = "Periksa data lain";
+  ulang.onclick = () => { tampil("layar-pilih"); $("pilih-folder").focus(); };
+  lagi.appendChild(ulang);
+  top.appendChild(lagi);
+  h.appendChild(top);
+  if (!m.ok) {
+    const g = document.createElement("div");
+    g.className = "galat-box";
+    g.innerHTML = "<b>Tidak selesai:</b> " + esc(m.galat || "galat tidak diketahui") + "<br>Buka “Catatan proses” di bawah untuk rinciannya, lalu periksa kembali isi folder.";
+    h.appendChild(g);
+  }
+  const sisa = [...(m.penting || [])];
+  for (const c of klaster) {
+    const kartu = document.createElement("article");
+    kartu.className = "cl";
+    const st = (c.status || "?").toUpperCase();
+    const kelas = st.startsWith("REJECT") ? "tolak" : st.startsWith("APPROVE") ? "terima" : "lain";
+    kartu.innerHTML = "<div class='cap " + kelas + "' role='img' aria-label='Status " + esc(st) + "'>" + esc(st.split(/\s/)[0]) + "</div>" +
+      "<div><h3>" + esc(c.cluster) + "</h3><p class='alasan'>" + esc(c.remarks || "") + "</p><div class='tautan'></div></div>";
+    const wadah = kartu.querySelector(".tautan");
+    if (c.remarks) wadah.appendChild(tombolSalin("Salin remarks", () => c.remarks));
+    const milik = sisa.filter((p) => c.folder && p.path.startsWith(c.folder + "/"));
+    milik.sort((a, b) => (/\.html?$/i.test(b.path) - /\.html?$/i.test(a.path)) || a.path.localeCompare(b.path));
+    for (const p of milik) {
+      sisa.splice(sisa.indexOf(p), 1);
+      const nama = p.path.split("/").pop(), ext = nama.split(".").pop().toLowerCase();
+      const u = url(p.data, TIPE[ext] || "application/octet-stream"); urlLama.push(u);
+        const a = ext.startsWith("htm") ? tautan(labelBerkas(nama), u, { utama: true }) : tautan(labelBerkas(nama), u, { unduh: nama });
+      if (ext.startsWith("htm")) wadah.insertBefore(a, wadah.firstChild); else wadah.appendChild(a);
+    }
+    h.appendChild(kartu);
+  }
+  if (sisa.length) {   // laporan gabungan batch, dll.
+    const kartu = document.createElement("article");
+    kartu.className = "cl";
+    kartu.innerHTML = "<div></div><div><h3>Laporan gabungan</h3><div class='tautan'></div></div>";
+    for (const p of sisa) {
+      const nama = p.path.split("/").pop(), ext = nama.split(".").pop().toLowerCase();
+      const u = url(p.data, TIPE[ext] || "application/octet-stream"); urlLama.push(u);
+      kartu.querySelector(".tautan").appendChild(ext.startsWith("htm") ? tautan(nama, u, { utama: true }) : tautan(nama, u, { unduh: nama }));
+    }
+    h.appendChild(kartu);
+  }
+  catatRiwayat(klaster, m.detik);
+  tampil("layar-hasil");
+  $("layar-proses").hidden = m.ok;                // saat galat, catatan proses tetap terlihat
+  $("proses-judul").textContent = "Selesai";
+  $("tahap").textContent = m.ok ? "Pemeriksaan selesai dalam " + m.detik + " detik." : "Pemeriksaan berhenti karena galat.";
+  $("bilah").style.width = "100%";
+  h.parentNode.insertBefore(h, $("layar-proses"));
+  h.focus({ preventScroll: true });
+  h.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+}
+
+/* ---------- riwayat hari ini (hanya di browser ini) ---------- */
+const hariIni = () => new Date().toISOString().slice(0, 10);
+function bacaRiwayat() {
+  try { const r = JSON.parse(localStorage.getItem("seranta_riwayat") || "{}"); return r.hari === hariIni() ? r.isi : []; } catch (_) { return []; }
+}
+function simpanRiwayat(isi) { try { localStorage.setItem("seranta_riwayat", JSON.stringify({ hari: hariIni(), isi: isi.slice(-300) })); } catch (_) {} }
+function catatRiwayat(klaster, detik) {
+  if (!klaster.length) return;
+  const jam = new Date().toTimeString().slice(0, 5);
+  simpanRiwayat(bacaRiwayat().concat(klaster.map((c) => ({ jam, cluster: c.cluster, status: c.status, remarks: c.remarks || "" }))));
+  gambarRiwayat();
+}
+function gambarRiwayat() {
+  const isi = bacaRiwayat();
+  $("riwayat").hidden = !isi.length;
+  if (!isi.length) return;
+  const r = isi.filter((x) => /^REJECT/i.test(x.status)).length, a = isi.filter((x) => /^APPROVE/i.test(x.status)).length;
+  $("riwayat-hitung").innerHTML = isi.length + " cluster · <b class='r'>" + r + " reject</b> · <b class='a'>" + a + " approve</b>" +
+    (isi.length - r - a ? " · " + (isi.length - r - a) + " lain" : "");
+  const ol = $("riwayat-daftar");
+  ol.innerHTML = "";
+  for (const x of [...isi].reverse()) {
+    const st = (x.status || "?").toUpperCase(), k = st.startsWith("REJECT") ? "tolak" : st.startsWith("APPROVE") ? "terima" : "lain";
+    const li = document.createElement("li");
+    li.innerHTML = "<span class='jam'>" + esc(x.jam) + "</span><span class='st " + k + "'>" + esc(st.split(/\s/)[0]) + "</span><span class='nm'>" + esc(x.cluster) + "</span>";
+    ol.appendChild(li);
+  }
+}
+$("riwayat-salin").onclick = (e) => salin(tsv(bacaRiwayat()), e.target);
+$("riwayat-hapus").onclick = () => { if (confirm("Kosongkan riwayat hari ini?")) { simpanRiwayat([]); gambarRiwayat(); } };
+gambarRiwayat();
+
+/* ---------- pesan dari pekerja ---------- */
+pekerja.onmessage = (e) => {
+  const m = e.data;
+  if (m.t === "tahap") chip(m.teks.replace(/\s*\(.*\)|…$/g, "") + "…");
+  else if (m.t === "siap") {
+    siap = true;
+    chip("Siap · mesin " + m.versi, "siap");
+    $("versi-mesin").textContent = m.versi;
+    setRef(m.ref);
+    if (antre) { const t = antre; antre = null; kirimTugas(t); }
+  } else if (m.t === "ref") { setRef(m.ref); $("pilih-ref").disabled = false; }
+  else if (m.t === "log") catat(m.jenis, m.teks);
+  else if (m.t === "kemajuan") {
+    const p = Math.max(0, Math.min(100, m.p));
+    $("bilah").style.width = p.toFixed(1) + "%"; $("bilah-wadah").setAttribute("aria-valuenow", String(Math.round(p)));
+  } else if (m.t === "hasil") tampilHasil(m);
+  else if (m.t === "galat") {
+    if (!siap) { chip("Gagal memuat — periksa internet lalu muat ulang", "gagal"); return; }
+    if (m.saat === "ref" || m.saat === "hapus_ref") { $("ref-status").textContent = "Gagal menyimpan: " + m.teks; $("pilih-ref").disabled = false; return; }
+    tampilHasil({ ok: false, galat: m.teks, detik: Math.round((performance.now() - jamMulai) / 1000), n: 0, penting: [], cluster: [] });
+  }
+};
+pekerja.onerror = (e) => chip("Browser ini tidak didukung — pakai Chrome atau Edge terbaru", "gagal");
+
+/* ---------- kontrol ---------- */
+$("pilih-ref").onchange = async (e) => {
+  const files = [...e.target.files]; e.target.value = "";
+  if (!files.length) return;
+  if (!siap) { $("ref-status").textContent = "Tunggu sampai mesin siap, lalu pilih lagi."; return; }
+  $("pilih-ref").disabled = true;
+  $("ref-status").textContent = "Menyimpan " + files.length + " berkas…";
+  const daftar = (await dariDaftar(files)).map((x) => ({ path: x.path.split("/").slice(1).join("/"), file: x.file })).filter((x) => x.path);
+  try { localStorage.setItem("seranta_ref_meta", JSON.stringify(daftar.map((x) => ({ nama: x.path, ubah: x.file.lastModified })))); } catch (_) {}
+  const berkas = await muatBuffer(daftar);
+  pekerja.postMessage({ t: "ref", berkas }, berkas.map((x) => x.data));
+};
+$("hapus-ref").onclick = () => {
+  if (!confirm("Hapus data referensi yang tersimpan di browser ini?")) return;
+  try { localStorage.removeItem("seranta_ref_meta"); } catch (_) {}
+  pekerja.postMessage({ t: "hapus_ref" });
+};
+$("pilih-folder").onchange = async (e) => { const f = [...e.target.files]; e.target.value = ""; if (!sibuk) siapkanData(await dariDaftar(f)); };
+$("pilih-zip").onchange = async (e) => { const f = [...e.target.files]; e.target.value = ""; if (!sibuk && f.length) siapkanData([{ path: f[0].name, file: f[0] }]); };
+
+const zona = $("zona");
+for (const ev of ["dragenter", "dragover"]) zona.addEventListener(ev, (e) => { e.preventDefault(); zona.classList.add("atas"); });
+for (const ev of ["dragleave", "drop"]) zona.addEventListener(ev, () => zona.classList.remove("atas"));
+zona.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  if (sibuk) return;
+  const entri = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  const out = [];
+  for (const en of entri) await bacaEntri(en, "", out);
+  siapkanData(out);
+});
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => e.preventDefault());
+window.addEventListener("beforeunload", (e) => { if (sibuk) { e.preventDefault(); e.returnValue = ""; } });
+
+pekerja.postMessage({ t: "mulai" });
+</script>
+</body>
+</html>
