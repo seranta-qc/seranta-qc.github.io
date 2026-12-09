@@ -1,0 +1,143 @@
+/* Seranta Web - pekerja latar (Web Worker).
+   Menjalankan Python (Pyodide/WebAssembly) + mesin Seranta resmi di browser. Semua berkas hanya ada di memori
+   browser ini dan di penyimpanan browser (IndexedDB) untuk data referensi; tidak ada yang dikirim ke server.
+   Satu-satunya akses internet: unduh Pyodide & paket Python (sekali, lalu dari cache browser) dan kueri data jalan
+   OpenStreetMap (Overpass) yang juga dilakukan plugin QGIS. */
+"use strict";
+const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
+importScripts(PYODIDE + "pyodide.js");
+
+let py = null;
+const kirim = (m, tr) => postMessage(m, tr || []);
+const log = (jenis, teks) => kirim({ t: "log", jenis, teks });
+
+function syncfs(isi) {
+  return new Promise((ok, gagal) => py.FS.syncfs(isi, (e) => (e ? gagal(e) : ok())));
+}
+
+function hapusPohon(p) {
+  if (!py.FS.analyzePath(p).exists) return;
+  for (const n of py.FS.readdir(p)) {
+    if (n === "." || n === "..") continue;
+    const q = p + "/" + n;
+    if (py.FS.isDir(py.FS.stat(q).mode)) hapusPohon(q);
+    else py.FS.unlink(q);
+  }
+  py.FS.rmdir(p);
+}
+
+function tulis(akar, berkas) {
+  let n = 0;
+  for (const b of berkas) {
+    const p = akar + "/" + b.path;
+    py.FS.mkdirTree(p.substring(0, p.lastIndexOf("/")));
+    py.FS.writeFile(p, new Uint8Array(b.data));
+    n++;
+  }
+  return n;
+}
+
+function hitung(akar) {
+  let n = 0, ukuran = 0;
+  const jalan = (p) => {
+    for (const x of py.FS.readdir(p)) {
+      if (x === "." || x === "..") continue;
+      const q = p + "/" + x, st = py.FS.stat(q);
+      if (py.FS.isDir(st.mode)) jalan(q); else { n++; ukuran += st.size; }
+    }
+  };
+  if (py.FS.analyzePath(akar).exists) jalan(akar);
+  return { n, ukuran };
+}
+
+async function mulai() {
+  kirim({ t: "tahap", teks: "Memuat Python di browser (sekali; berikutnya dari cache)…" });
+  py = await loadPyodide({ indexURL: PYODIDE });
+  kirim({ t: "tahap", teks: "Memuat pustaka geometri…" });
+  await py.loadPackage(["numpy", "shapely", "pyproj", "pillow", "sqlite3"], { messageCallback: () => {} });
+  py.FS.mkdirTree("/data");
+  py.FS.mount(py.FS.filesystems.IDBFS, {}, "/data");
+  await syncfs(true);
+  py.FS.mkdirTree("/data/ref");
+  py.FS.mkdirTree("/data/cache");
+  kirim({ t: "tahap", teks: "Memuat mesin Seranta…" });
+  const r = await fetch("mesin.zip", { cache: "no-cache" });
+  if (!r.ok) throw new Error("mesin.zip tidak bisa diunduh (HTTP " + r.status + ")");
+  py.unpackArchive(await r.arrayBuffer(), "zip", { extractDir: "/mesin" });
+  py.runPython("import sys\nfor p in ('/mesin/py', '/mesin'):\n    sys.path.insert(0, p)");
+  const info = py.runPython("import web_jalan\nweb_jalan.siapkan('/mesin', '/data/cache')['versi']");
+  kirim({ t: "siap", versi: String(info), ref: hitung("/data/ref") });
+}
+
+async function simpanRef(berkas) {
+  hapusPohon("/data/ref");
+  py.FS.mkdirTree("/data/ref");
+  tulis("/data/ref", berkas);
+  await syncfs(false);
+  kirim({ t: "ref", ref: hitung("/data/ref") });
+}
+
+async function hapusRef() {
+  hapusPohon("/data/ref");
+  py.FS.mkdirTree("/data/ref");
+  await syncfs(false);
+  kirim({ t: "ref", ref: hitung("/data/ref") });
+}
+
+async function jalan(m) {
+  hapusPohon("/kerja");
+  py.FS.mkdirTree("/kerja");
+  const n = tulis("/kerja", m.berkas);
+  log("step", n + " berkas disiapkan di memori browser");
+  const outdir = "/kerja/" + m.akar;
+  const arsip = m.arsip ? "/kerja/" + m.arsip : "";
+  const wj = py.pyimport("web_jalan");
+  const lapor = (j, t) => log(j, t);
+  const kemajuan = (p) => kirim({ t: "kemajuan", p });
+  const opsiPy = py.toPy(m.opsi || {});
+  const hasilPy = wj.jalankan(outdir, "/data/ref", lapor, kemajuan, arsip, opsiPy);
+  opsiPy.destroy();
+  const hasil = hasilPy.toJs({ dict_converter: Object.fromEntries });
+  hasilPy.destroy();
+  await syncfs(false);                  // cache OpenStreetMap / catatan COLO disimpan
+  // paket hasil (zip) + laporan HTML + Word/Excel
+  const zipPy = py.runPython(`
+import io, os, zipfile
+def _paket(baru, akar):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in baru:
+            if os.path.isfile(p):
+                z.write(p, os.path.relpath(p, akar))
+    return b.getvalue()
+_paket`);
+  const baru = hasil.berkas_baru || [];
+  const dasar = arsip ? "/kerja" : outdir;
+  const zipBytes = zipPy(py.toPy(baru), dasar).toJs();
+  const penting = [];
+  for (const p of baru) {
+    const k = p.toLowerCase();
+    if (k.endsWith(".html") || k.endsWith(".htm") || k.endsWith(".docx") || k.endsWith(".xlsx")) {
+      const d = py.FS.readFile(p);
+      penting.push({ path: p.substring(dasar.length + 1), data: d.buffer });
+    }
+  }
+  const zb = zipBytes.buffer.slice(zipBytes.byteOffset, zipBytes.byteOffset + zipBytes.byteLength);
+  const rel = (p) => (p.startsWith(dasar + "/") ? p.substring(dasar.length + 1) : p);
+  const cluster = (hasil.cluster || []).map((c) => ({ cluster: c.cluster, status: c.status, remarks: c.remarks,
+                                                      folder: rel(c.folder) }));
+  kirim({ t: "hasil", ok: hasil.ok, galat: hasil.galat, detik: hasil.detik, n: baru.length, zip: zb, penting, cluster },
+        [zb].concat(penting.map((x) => x.data)));
+}
+
+onmessage = async (e) => {
+  const m = e.data;
+  try {
+    if (m.t === "mulai") await mulai();
+    else if (m.t === "ref") await simpanRef(m.berkas);
+    else if (m.t === "hapus_ref") await hapusRef();
+    else if (m.t === "jalan") await jalan(m);
+  } catch (err) {
+    kirim({ t: "galat", teks: String((err && err.message) || err), saat: m.t });
+  }
+};
