@@ -89,6 +89,17 @@ async function jalan(m) {
   py.FS.mkdirTree("/kerja");
   const n = tulis("/kerja", m.berkas);
   log("step", n + " berkas disiapkan di memori browser");
+  // isi .rar/.7z yang sudah dibuka halaman (libarchive): /arsip_web/<sha1>/..., atau <sha1>.galat berisi alasannya
+  hapusPohon("/arsip_web");
+  py.FS.mkdirTree("/arsip_web");
+  for (const a of m.arsipWeb || []) {
+    if (a.galat) py.FS.writeFile("/arsip_web/" + a.kunci + ".galat", a.galat);
+    else {
+      py.FS.mkdirTree("/arsip_web/" + a.kunci);
+      tulis("/arsip_web/" + a.kunci, a.files);
+    }
+  }
+  if ((m.arsipWeb || []).length) log("info", (m.arsipWeb || []).length + " arsip RAR/7z dibuka di browser");
   const outdir = "/kerja/" + m.akar;
   const arsip = m.arsip ? "/kerja/" + m.arsip : "";
   const wj = py.pyimport("web_jalan");

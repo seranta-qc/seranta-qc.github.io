@@ -167,14 +167,14 @@
     <div class="zona" id="zona">
       <svg class="ikon" width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <h2 id="zona-judul">Seret folder cluster ke sini</h2>
-      <p>Satu cluster atau folder berisi banyak cluster sekaligus. Pemeriksaan langsung berjalan.</p>
+      <p>Satu cluster, folder berisi banyak cluster, atau arsip ZIP/RAR (boleh berisi banyak folder). Pemeriksaan langsung berjalan.</p>
       <div class="aksi">
         <label class="tombol" for="pilih-folder">Pilih folder</label>
         <input type="file" id="pilih-folder" webkitdirectory multiple>
-        <label class="tombol kedua" for="pilih-zip">Pilih ZIP</label>
-        <input type="file" id="pilih-zip" accept=".zip,application/zip">
+        <label class="tombol kedua" for="pilih-zip">Pilih ZIP/RAR</label>
+        <input type="file" id="pilih-zip" accept=".zip,.rar,.7z">
       </div>
-      <div class="format">KMZ/KML, HPDB (.xlsx), BAKP (.pdf), TSSR (.docx), foto evidence</div>
+      <div class="format">KMZ/KML, HPDB (.xlsx), BAKP (.pdf), TSSR (.docx), foto evidence, arsip .zip/.rar/.7z</div>
     </div>
   </section>
 
@@ -201,7 +201,8 @@
       <li>Mesin pemeriksa sama dengan plugin QGIS Seranta resmi (versi <span id="versi-mesin">—</span>), aturan dan hasilnya sama.</li>
       <li>Internet hanya dipakai untuk memuat aplikasi dan data jalan OpenStreetMap. Data survei dan referensi tetap di laptop ini.</li>
       <li>Pertama kali butuh ±1 menit untuk memuat; setelah itu cepat. Pemeriksaan pertama dengan Funnel baru juga lebih lama (sekali per versi Funnel).</li>
-      <li>Berkas .rar dan Excel lama .xls belum bisa dibaca: ekstrak/simpan ulang sebagai .xlsx dulu.</li>
+      <li>Arsip .zip/.rar/.7z dibuka otomatis, juga yang ada di dalam folder atau di dalam arsip lain. RAR terpecah (part1, part2, …) dan arsip berpassword perlu diekstrak manual dulu.</li>
+      <li>Excel lama .xls belum bisa dibaca: simpan ulang sebagai .xlsx.</li>
       <li>Jangan tutup tab ini selama pemeriksaan berjalan.</li>
     </ul>
   </details>
@@ -290,10 +291,67 @@ async function muatBuffer(daftar) {
   return out;
 }
 
+/* ---------- arsip RAR/7z: dibuka di browser dengan libarchive (WASM), termasuk yang bersarang ---------- */
+const RE_ARSIP = /\.(zip|rar|7z)$/i;
+let _arc = null;
+async function libarchive() {
+  if (!_arc) {
+    const m = await import("./libarchive/libarchive.js");
+    m.Archive.init({ workerUrl: new URL("libarchive/worker-bundle.js", location.href).href });
+    _arc = m.Archive;
+  }
+  return _arc;
+}
+async function sha1(buf) {
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-1", buf));
+  return [...h].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function relAman(p) {
+  const s = p.replace(/\\/g, "/").split("/").filter((x) => x && x !== ".");
+  return s.some((x) => x === "..") || /^[a-z]:$/i.test(s[0] || "") ? null : s.join("/");
+}
+async function siapkanArsip(berkas, tahap) {
+  // Isi tiap .rar/.7z (kunci = sha1 isinya) untuk mesin; .zip dibuka Python sendiri, di sini hanya dicari arsip di
+  // dalamnya. -> [{kunci, files:[{path, data}]}] atau [{kunci, galat}]
+  const antre = berkas.filter((b) => RE_ARSIP.test(b.path)).map((b) => ({ nama: b.path, data: b.data, dalam: 0 }));
+  const hasil = [], sudah = new Set();
+  while (antre.length) {
+    const a = antre.shift();
+    const kunci = await sha1(a.data);
+    if (sudah.has(kunci)) continue;
+    sudah.add(kunci);
+    const zip = /\.zip$/i.test(a.nama), nama = a.nama.split("/").pop();
+    if (/\.part0*([2-9]|\d{2,})\.rar$/i.test(nama)) continue;            // bagian lanjutan RAR terpecah
+    tahap("Membuka arsip " + nama + "…");
+    let ar = null;
+    try {
+      const A = await libarchive();
+      ar = await A.open(new File([a.data], nama));
+      if (!zip && await ar.hasEncryptedData()) { hasil.push({ kunci, galat: "password-protected archive" }); continue; }
+      const files = [];
+      if (!zip) await ar.extractFiles();
+      for (const x of await ar.getFilesArray()) {
+        const rel = relAman(x.path + x.file.name);
+        if (!rel || (zip && !/\.(rar|7z)$/i.test(rel))) continue;
+        const f = zip ? await x.file.extract() : x.file;
+        const data = await f.arrayBuffer();
+        if (!zip) files.push({ path: rel, data });
+        if (RE_ARSIP.test(rel) && a.dalam < 4) antre.push({ nama: rel, data: zip ? data : data.slice(0), dalam: a.dalam + 1 });
+      }
+      if (!zip) hasil.push({ kunci, files });
+    } catch (e) {
+      if (!zip) hasil.push({ kunci, galat: "cannot be opened in the browser (" + String((e && e.message) || e).slice(0, 120) + ")" });
+    } finally {
+      if (ar) try { await ar.close(); } catch (_) {}
+    }
+  }
+  return hasil;
+}
+
 /* ---------- menjalankan ---------- */
 async function siapkanData(daftar) {
   if (!daftar.length) return;
-  const zipTunggal = daftar.length === 1 && !daftar[0].path.includes("/") && /\.zip$/i.test(daftar[0].path);
+  const zipTunggal = daftar.length === 1 && !daftar[0].path.includes("/") && /\.(zip|rar|7z)$/i.test(daftar[0].path);
   const puncak = new Set(daftar.map((x) => x.path.split("/")[0]));
   let akar = "", arsip = "";
   if (zipTunggal) arsip = daftar[0].path;
@@ -303,12 +361,17 @@ async function siapkanData(daftar) {
   mulaiProses(judul);
   $("tahap").textContent = "Membaca " + daftar.length + " berkas…";
   const berkas = await muatBuffer(daftar);
-  const tugas = { t: "jalan", berkas, akar, arsip, judul };
+  let arsipWeb = [];
+  try { arsipWeb = await siapkanArsip(berkas, (s) => { $("tahap").textContent = s; }); }
+  catch (e) { catat("warn", "Arsip tidak bisa dibuka di browser: " + (e.message || e)); }
+  const tugas = { t: "jalan", berkas, akar, arsip, judul, arsipWeb };
   if (siap) kirimTugas(tugas); else { antre = tugas; $("tahap").textContent = "Menunggu mesin selesai dimuat…"; }
 }
 function kirimTugas(tg) {
   catat("step", "Memeriksa " + tg.judul);
-  pekerja.postMessage({ t: "jalan", berkas: tg.berkas, akar: tg.akar, arsip: tg.arsip }, tg.berkas.map((x) => x.data));
+  const pindah = new Set(tg.berkas.map((x) => x.data));
+  for (const a of tg.arsipWeb || []) for (const f of a.files || []) pindah.add(f.data);
+  pekerja.postMessage({ t: "jalan", berkas: tg.berkas, akar: tg.akar, arsip: tg.arsip, arsipWeb: tg.arsipWeb }, [...pindah]);
 }
 function mulaiProses(judul) {
   sibuk = true;
