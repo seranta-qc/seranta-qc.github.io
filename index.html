@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Seranta — Survey QC di browser</title>
-<meta name="description" content="Survey QC data cluster FTTH langsung di browser. Berkas tidak diunggah.">
+<title>Seranta — QC survei FTTH di browser</title>
+<meta name="description" content="QC survei cluster FTTH sebelum desain: keputusan Reject/Approve, remarks, Word untuk vendor dan peta temuan. Diproses di laptop, berkas tidak diunggah.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://overpass-api.de https://overpass.private.coffee; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'">
 <style>
   :root {
@@ -55,7 +55,7 @@
   .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 470px); gap: 48px; align-items: center;
           padding: 36px 22px 200px; }
   .pembuka h1 { font: 600 clamp(32px, 4.8vw, 52px)/1.02 var(--judul); font-stretch: semi-condensed; letter-spacing: -.4px;
-                margin: 0 0 18px; max-width: 13ch; text-wrap: balance; }
+                margin: 0 0 18px; max-width: 14ch; text-wrap: balance; }
   .pembuka p { margin: 0 0 26px; color: #b9d0cc; font-size: 16.5px; max-width: 44ch; }
   .fakta { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-width: 46ch; }
   .fakta li { display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: start; color: #a9c3bf; font-size: 14px; }
@@ -237,15 +237,15 @@
 
   <div class="bungkus hero">
     <div class="pembuka">
-      <h1>Survei masuk, reject atau approve keluar.</h1>
-      <p>Periksa KMZ, HPDB, BAKP, TSSR dan foto evidence satu cluster atau satu batch sekaligus, dengan aturan yang sama persis seperti plugin QGIS.</p>
+      <h1>QC survei FTTH sebelum masuk desain.</h1>
+      <p>Homepass, tiang, jalur kabel, boundary Funnel, HPDB terhadap FINDIM, dan BAKP diperiksa dengan aturan yang sama persis dengan plugin QGIS Seranta. Hasilnya keputusan Reject atau Approve per cluster, lengkap dengan alasannya.</p>
       <ul class="fakta">
-        <li><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span><b>Hasil sama dengan QGIS</b>Mesin dari rilis resmi bertanda tangan, bukan tiruan.</span></li>
-        <li><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3M5.5 10h13v10h-13z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-          <span><b>Data tetap di laptop</b>Tidak ada berkas yang diunggah ke server mana pun.</span></li>
-        <li><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z M8 13h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
-          <span><b>Folder, ZIP atau RAR</b>Satu cluster atau banyak cluster, arsip di dalam arsip pun dibuka.</span></li>
+        <li><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z M8 12h8M8 16h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+          <span><b>Remarks siap ditempel</b>Keputusan dan alasan reject tiap cluster, tinggal salin ke tracker atau kirim ke vendor.</span></li>
+        <li><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z M9 11l1.5 6 1.5-4 1.5 4 1.5-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/></svg>
+          <span><b>Word 1 halaman untuk vendor</b>Hanya temuan reject, dengan koordinat dan tautan Google Maps. HPDB perbaikan ikut dibuat.</span></li>
+        <li><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          <span><b>Temuan langsung di peta</b>Laporan interaktif di citra satelit: salin koordinat, buka Google Maps atau Earth 3D.</span></li>
       </ul>
     </div>
 
@@ -253,7 +253,7 @@
       <div class="zona" id="zona">
         <svg class="ikon" width="46" height="46" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 17v-5m0 0l-2.3 2.3M12 12l2.3 2.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <h2 id="zona-judul">Seret folder cluster ke sini</h2>
-        <p>Pemeriksaan langsung berjalan begitu data dilepas. Satu cluster, folder berisi banyak cluster, atau arsip.</p>
+        <p>Satu cluster, satu batch berisi banyak cluster, atau arsip ZIP/RAR kiriman vendor. Pemeriksaan langsung berjalan.</p>
         <div class="aksi">
           <label class="tombol" for="pilih-folder">Pilih folder</label>
           <input type="file" id="pilih-folder" webkitdirectory multiple>
