@@ -25,7 +25,7 @@ function keMaya(h){if(!/^file:/i.test(h)||!peta||!peta.dasar)return null;var p;
 function simpan(doc,url,nama){fetch(url).then(function(r){if(!r.ok)throw new Error(r.status);return r.blob();}).then(function(b){
  var u=URL.createObjectURL(b),t=doc.createElement('a');t.href=u;t.download=nama;t.style.display='none';doc.body.appendChild(t);t.click();
  setTimeout(function(){URL.revokeObjectURL(u);t.remove();},5000);},function(){
- alert('Berkas ini sudah tidak tersimpan di browser. Jalankan ulang pemeriksaan di Seranta Web atau buka dari ZIP hasil.');});}
+ alert('This file is no longer stored in the browser. Run the check again in Seranta Web, or open it from the results ZIP.');});}
 function pasang(doc){if(!doc||doc.__serantaUnduh)return;doc.__serantaUnduh=1;
  doc.addEventListener('click',function(e){if(e.defaultPrevented||e.button)return;var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;
   var h=a.getAttribute('href')||'',url=null;
@@ -57,9 +57,9 @@ self.addEventListener("fetch", (e) => {
   e.respondWith((async () => {
     const r = await caches.match(kunci(url.href));          // cache per pemeriksaan: seranta-hasil-<id>
     if (r) return sajikan(r);
-    return new Response("<!DOCTYPE html><meta charset='utf-8'><title>Berkas tidak tersedia</title>" +
-      "<p style='font:16px Segoe UI,sans-serif;margin:2em'>Berkas hasil ini sudah tidak tersimpan di browser. " +
-      "Buka kembali Seranta Web dan jalankan ulang pemeriksaan, atau buka dari ZIP hasil yang sudah diunduh.</p>",
+    return new Response("<!DOCTYPE html><meta charset='utf-8'><title>File not available</title>" +
+      "<p style='font:16px Segoe UI,sans-serif;margin:2em'>This result file is no longer stored in the browser. " +
+      "Reopen Seranta Web and run the check again, or open it from the results ZIP you downloaded.</p>",
       { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } });
   })());
 });

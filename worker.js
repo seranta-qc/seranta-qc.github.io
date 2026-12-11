@@ -51,18 +51,18 @@ function hitung(akar) {
 }
 
 async function mulai() {
-  kirim({ t: "tahap", teks: "Memuat Python di browser (sekali; berikutnya dari cache)…" });
+  kirim({ t: "tahap", teks: "Loading Python in the browser (first time only; cached afterwards)…" });
   py = await loadPyodide({ indexURL: PYODIDE });
-  kirim({ t: "tahap", teks: "Memuat pustaka geometri…" });
+  kirim({ t: "tahap", teks: "Loading geometry libraries…" });
   await py.loadPackage(["numpy", "shapely", "pyproj", "pillow", "sqlite3"], { messageCallback: () => {} });
   py.FS.mkdirTree("/data");
   py.FS.mount(py.FS.filesystems.IDBFS, {}, "/data");
   await syncfs(true);
   py.FS.mkdirTree("/data/ref");
   py.FS.mkdirTree("/data/cache");
-  kirim({ t: "tahap", teks: "Memuat mesin Seranta…" });
+  kirim({ t: "tahap", teks: "Loading the Seranta engine…" });
   const r = await fetch("mesin.zip", { cache: "no-cache" });
-  if (!r.ok) throw new Error("mesin.zip tidak bisa diunduh (HTTP " + r.status + ")");
+  if (!r.ok) throw new Error("mesin.zip could not be downloaded (HTTP " + r.status + ")");
   py.unpackArchive(await r.arrayBuffer(), "zip", { extractDir: "/mesin" });
   py.runPython("import sys\nfor p in ('/mesin/py', '/mesin'):\n    sys.path.insert(0, p)");
   const info = py.runPython("import web_jalan\nweb_jalan.siapkan('/mesin', '/data/cache')['versi']");
@@ -88,7 +88,7 @@ async function jalan(m) {
   hapusPohon("/kerja");
   py.FS.mkdirTree("/kerja");
   const n = tulis("/kerja", m.berkas);
-  log("step", n + " berkas disiapkan di memori browser");
+  log("step", n + (n === 1 ? " file" : " files") + " prepared in browser memory");
   // isi .rar/.7z yang sudah dibuka halaman (libarchive): /arsip_web/<sha1>/..., atau <sha1>.galat berisi alasannya
   hapusPohon("/arsip_web");
   py.FS.mkdirTree("/arsip_web");
@@ -99,7 +99,7 @@ async function jalan(m) {
       tulis("/arsip_web/" + a.kunci, a.files);
     }
   }
-  if ((m.arsipWeb || []).length) log("info", (m.arsipWeb || []).length + " arsip RAR/7z dibuka di browser");
+  if ((m.arsipWeb || []).length) log("info", (m.arsipWeb || []).length + " RAR/7z archive(s) opened in the browser");
   const outdir = "/kerja/" + m.akar;
   const arsip = m.arsip ? "/kerja/" + m.arsip : "";
   const wj = py.pyimport("web_jalan");
