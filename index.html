@@ -342,7 +342,10 @@ function gambarJenis() {
     const f = meta.filter((x) => re.test(x.nama.split("/").pop()));
     const s = document.createElement("span");
     if (!f.length) { s.className = "tidak"; s.textContent = label + ": tidak ada"; s.title = "Pemeriksaan yang memakai " + label + " dilewati"; }
-    else {
+    else if (label === "FINDIM" && f.some((x) => /\.url$/i.test(x.nama))) {
+      // tautan Google Sheets: mesin mengunduh sheet FINDIM terbaru saat pemeriksaan (paling sering tiap 6 jam)
+      s.textContent = "✓ FINDIM · Google Sheets"; s.title = "Diambil langsung dari tautan saat pemeriksaan";
+    } else {
       const umur = Math.min(...f.map((x) => umurHari(x.nama.split("/").pop(), x.ubah)).filter((x) => x !== null));
       s.textContent = "✓ " + label + (isFinite(umur) ? " · " + (umur === 0 ? "hari ini" : umur + " hari") : "");
     }
@@ -353,7 +356,7 @@ function setRef(r) {
   refAda = !!(r && r.n);
   $("ref").classList.toggle("kosong", !refAda);
   $("ref-status").textContent = refAda ? "Tersimpan di browser ini: " + r.n + " berkas (" + ukuran(r.ukuran) + ")"
-    : "Belum ada. Pilih folder berisi Funnel, Design Lite, FINDIM dan Obstacle — cukup sekali.";
+    : "Belum ada. Pilih folder berisi Funnel, Design Lite, FINDIM (Excel atau tautan Google Sheets .url) dan Obstacle — cukup sekali.";
   $("tbl-ref").textContent = refAda ? "Ganti" : "Pilih folder";
   $("hapus-ref").hidden = !refAda;
   gambarJenis();
