@@ -160,6 +160,23 @@ _temuan`);
   } catch (e) {
     log("warn", "Findings list not available: " + String((e && e.message) || e).slice(0, 200));
   }
+  // lapisan peta panel Findings (tiang, kabel/jalur, boundary, HP, perangkat + garis temuan): data peta interaktif yang
+  // sudah disematkan mesin di laporan HTML cluster yang sama (window.SERANTA_MAP = {L: objek, F: temuan})
+  for (const t of temuan) {
+    try {
+      const dir = dasar + "/" + t.path.split("/").slice(0, -1).join("/");
+      const html = baru.find((p) => p.startsWith(dir + "/") && !p.substring(dir.length + 1).includes("/") && /\.html?$/i.test(p));
+      if (!html) continue;
+      const teks = new TextDecoder().decode(py.FS.readFile(html));
+      const a = teks.indexOf("window.SERANTA_MAP=");
+      const b = a < 0 ? -1 : teks.indexOf(";</script>", a);
+      if (b < 0) continue;
+      const d = JSON.parse(teks.substring(a + 19, b));
+      t.peta = { L: d.L || [], F: (d.F || []).map((f) => ({ id: f.id, s: f.s, ln: f.ln, ti: f.ti })) };
+    } catch (e) {
+      log("warn", "Map layers not available: " + String((e && e.message) || e).slice(0, 200));
+    }
+  }
   kirim({ t: "hasil", ok: hasil.ok, galat: hasil.galat, detik: hasil.detik, n: baru.length, zip: zb, penting, cluster, dasar,
           temuan },
         [zb].concat(penting.map((x) => x.data)));

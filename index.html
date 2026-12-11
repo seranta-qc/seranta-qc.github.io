@@ -163,6 +163,11 @@
   .tm-atas input, .tm-atas select { font: inherit; font-size: 14px; padding: 7px 10px; border: 1.5px solid #b9ccc7; border-radius: 8px;
                                     background: #fff; color: var(--tinta); min-height: 36px; }
   .tm-atas input { flex: 1 1 220px; }
+  .cl .lolos { margin: -4px 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--terima-muda); color: var(--terima);
+               font-size: 14px; line-height: 1.5; max-width: 72ch; border-left: 4px solid var(--terima); }
+  .cl .lolos b { font-weight: 650; }
+  .tm-catatan { margin: 8px 0 0; font-size: 13px; color: var(--redup); }
+  .tm-peta .leaflet-control-layers { font-size: 12.5px; line-height: 1.6; }
   .tm-hitung { font-size: 13px; color: var(--redup); margin-right: auto; font-variant-numeric: tabular-nums; }
   .tm-isi { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 12px; }
   .tm-daftar { list-style: none; margin: 0; padding: 0; max-height: 440px; overflow: auto; border: 1px solid var(--garis);
@@ -653,14 +658,27 @@ async function tampilHasil(m) {
       const a = ext.startsWith("htm") ? tautan(labelBerkas(nama), u, { utama: true }) : tautan(labelBerkas(nama), u, { unduh: nama });
       if (ext.startsWith("htm")) wadah.insertBefore(a, wadah.firstChild); else wadah.appendChild(a);
     }
-    const tmRows = temuanUntuk(m.temuan, c.folder, klaster.length);
+    // halaman depan hanya menampilkan temuan yang menjadi alasan reject; peringatan & catatan (WARNING/INFO lain)
+    // tetap lengkap di laporan HTML/Word dan unduhan
+    const tm = temuanUntuk(m.temuan, c.folder, klaster.length);
+    const tmRows = tm.rows.filter((r) => alasanReject(r, tm.peta));
+    const nCatatan = tm.rows.length - tmRows.length;
+    if (kelas === "terima") {
+      const ok = document.createElement("div");
+      ok.className = "lolos";
+      ok.setAttribute("role", "status");
+      ok.innerHTML = "<b>" + (/CATATAN|NOTE/i.test(st) ? "Approved with notes" : "Approved") + ": no reason to reject this cluster.</b> " +
+        "Ready to submit." + (nCatatan ? " " + nCatatan + (nCatatan === 1 ? " note is" : " notes are") + " listed in the full report for reference." : "") +
+        "<br>Still check the BAKP by hand: Cluster ID, homepass per RT, compensation, wet signature and stamp.";
+      kartu.lastElementChild.insertBefore(ok, wadah);
+    }
     if (tmRows.length) {
       const b = document.createElement("button");
       b.className = "tombol kecil kedua"; b.type = "button";
-      b.textContent = "Findings (" + tmRows.length + ")"; b.setAttribute("aria-expanded", "false");
+      b.textContent = (kelas === "tolak" ? "Reject findings (" : "Findings to fix (") + tmRows.length + ")"; b.setAttribute("aria-expanded", "false");
       let panel = null;
       b.onclick = () => {
-        if (!panel) { panel = panelTemuan(tmRows, c.cluster); kartu.appendChild(panel.el); panel.el.hidden = true; }
+        if (!panel) { panel = panelTemuan(tmRows, c.cluster, tm.peta, nCatatan); kartu.appendChild(panel.el); panel.el.hidden = true; }
         const buka = panel.el.hidden;
         panel.el.hidden = !buka; b.setAttribute("aria-expanded", String(buka));
         if (buka) panel.tampil();
@@ -716,26 +734,72 @@ function temuanUntuk(temuan, folder, nCluster) {
   const t = temuan || [];
   const cocok = t.filter((x) => folder && x.path.startsWith(folder + "/"));
   const pakai = cocok.length ? cocok : (nCluster === 1 && t.length === 1 ? t : []);
-  return pakai.flatMap((x) => x.rows || []);
+  return { rows: pakai.flatMap((x) => x.rows || []), peta: (pakai.find((x) => x.peta) || {}).peta || null };
+}
+// alasan reject = tingkat ERROR, atau temuan lain yang oleh aturan review dijadikan alasan reject (laporan menandainya
+// "(alasan reject)", sama seperti di Word & HTML)
+function alasanReject(r, peta) {
+  if (String(r.severity || "").toUpperCase() === "ERROR") return true;
+  const f = peta && (peta.F || []).find((x) => x.id === r.finding_id);
+  return !!(f && /\(alasan reject\)\s*$/i.test(f.ti || ""));
 }
 const angka = (v) => (v === null || v === undefined || v === "" || isNaN(+v)) ? null : +v;
 const kelasTingkat = (r) => { const s = String(r.severity || "").toUpperCase();
   return s === "ERROR" ? "error" : s === "WARNING" ? "warning" : (s === "INFO" || r.status === "INFO") ? "info" : "lain"; };
-function panelTemuan(rowsAsli, namaCluster) {
+// gaya objek jaringan di peta panel = palet peta interaktif laporan HTML (seranta_map.js), dikelompokkan per lapisan
+const OBJ = {
+  boundary: ["Boundary", "#FFFFFF", 2], boundary_other: ["Boundary", "#FF6FAE", 2], funnel: ["Boundary", "#9AE6B4", 1.5],
+  coverage: ["Boundary", "#9AE6B4", 1],
+  route: ["Cables / routes", "#5CF2E8", 3], cable_new: ["Cables / routes", "#5CF2E8", 3], cable: ["Cables / routes", "#F7D774", 3],
+  feeder: ["Cables / routes", "#FB5607", 3.5], pancingan: ["Cables / routes", "#FFBE0B", 3], drop: ["Cables / routes", "#7FDBFF", 1],
+  pole_new: ["Poles", "#FF9F1C", 5], pole_ext: ["Poles", "#B8C2CC", 5], pole: ["Poles", "#FF9F1C", 5],
+  fat: ["FAT / FDT / closure", "#3A86FF", 7], fdt: ["FAT / FDT / closure", "#8338EC", 8], closure: ["FAT / FDT / closure", "#FF006E", 6],
+  hp: ["Homepass", "#2EC4B6", 3.5], hp_other: ["Homepass", "#FF6FAE", 3.5],
+};
+const NAMA_OBJ = { pole_new: "New pole (NP)", pole_ext: "Existing pole (EP)", hp: "Homepass", hp_other: "Homepass (other cluster)",
+  fat: "FAT", fdt: "FDT", closure: "Closure", route: "Cable route", cable_new: "New cable", cable: "Existing cable",
+  feeder: "Feeder cable", drop: "Drop cable", pancingan: "Pancingan", boundary: "Cluster boundary",
+  boundary_other: "Boundary (other cluster)", funnel: "Funnel / coverage", coverage: "FAT coverage" };
+function lapisanJaringan(L, peta, kanvas) {
+  const grup = {}, batas = [];
+  for (const o of (peta && peta.L) || []) {
+    const g = OBJ[o.k];
+    if (!g || !o.c) continue;
+    const ll = (c) => [c[1], c[0]];
+    let lay;
+    if (o.t === "pg") {
+      const garis = o.k === "boundary" || o.k === "boundary_other";
+      lay = L.polygon(o.c.map(ll), { renderer: kanvas, color: g[1], weight: g[2], fill: !garis, fillOpacity: .06,
+                                     dashArray: garis ? "8 6" : null, interactive: false });
+      if (o.k === "boundary") batas.push(lay.getBounds());
+    } else if (o.t === "ln") {
+      lay = L.polyline(o.c.map(ll), { renderer: kanvas, color: g[1], weight: g[2], opacity: .9, interactive: false });
+    } else {
+      lay = L.circleMarker(ll(o.c), { renderer: kanvas, radius: g[2], color: "#111", weight: 1, opacity: .7, fillColor: g[1], fillOpacity: 1 })
+        .bindTooltip(esc((o.n ? o.n + " · " : "") + (NAMA_OBJ[o.k] || o.k)), { direction: "top" });
+    }
+    (grup[g[0]] = grup[g[0]] || L.layerGroup()).addLayer(lay);
+  }
+  return { grup, batas };
+}
+function panelTemuan(rowsAsli, namaCluster, petaData, nCatatan) {
   const rows = rowsAsli.map((r) => ({ ...r, lat: angka(r.lat), lon: angka(r.lon), nilai: angka(r.nilai), batas: angka(r.batas) }))
     .filter((r) => r.lat !== null && r.lon !== null);
+  const garisTemuan = {};
+  for (const f of (petaData && petaData.F) || []) if (f.ln && f.ln.length > 1) garisTemuan[f.id] = f.ln;
   const el = document.createElement("div");
   el.className = "tm";
   el.innerHTML = "<div class='tm-atas'><input type='search' placeholder='Search ID, type or description' aria-label='Search findings'>" +
-    "<select aria-label='Filter findings'><option value=''>All findings</option><option value='cek'>Needs checking</option>" +
-    "<option value='info'>Info only</option></select><span class='tm-hitung' aria-live='polite'></span>" +
+    "<span class='tm-hitung' aria-live='polite'></span>" +
     "<button class='tombol kecil kedua' type='button' data-a='prev'>‹ Previous</button>" +
     "<button class='tombol kecil kedua' type='button' data-a='next'>Next ›</button>" +
     "<button class='tombol kecil kedua' type='button' data-a='csv'>Download CSV</button></div>" +
-    "<div class='tm-isi'><ol class='tm-daftar'></ol><div class='tm-peta' role='region' aria-label='Map of findings'>Loading map…</div></div>";
-  const cari = el.querySelector("input"), saring = el.querySelector("select"), hitung = el.querySelector(".tm-hitung");
+    "<div class='tm-isi'><ol class='tm-daftar'></ol><div class='tm-peta' role='region' aria-label='Map of findings'>Loading map…</div></div>" +
+    (nCatatan ? "<p class='tm-catatan'>Only the reasons for rejection are listed here. " + nCatatan +
+      (nCatatan === 1 ? " other note (warning or info) is" : " other notes (warnings and info) are") + " in the full report.</p>" : "");
+  const cari = el.querySelector("input"), hitung = el.querySelector(".tm-hitung");
   const daftar = el.querySelector(".tm-daftar"), petaEl = el.querySelector(".tm-peta");
-  let peta = null, penanda = [], terlihat = [], aktif = -1;
+  let peta = null, lapTemuan = null, penanda = [], terlihat = [], aktif = -1;
   const lis = rows.map((r, i) => {
     const li = document.createElement("li");
     const kls = kelasTingkat(r), koord = r.lat.toFixed(7) + ", " + r.lon.toFixed(7);
@@ -759,18 +823,16 @@ function panelTemuan(rowsAsli, namaCluster) {
     if (peta) { peta.setView([rows[i].lat, rows[i].lon], Math.max(peta.getZoom(), 19)); penanda[i].openTooltip(); }
   }
   function saringUlang() {
-    const q = cari.value.trim().toLowerCase(), f = saring.value;
+    const q = cari.value.trim().toLowerCase();
     terlihat = [];
     daftar.innerHTML = "";
     rows.forEach((r, i) => {
-      const info = kelasTingkat(r) === "info";
-      const ok = (!f || (f === "info") === info) &&
-        (!q || [r.finding_id, r.jenis, r.keterangan, r.dasar].join(" ").toLowerCase().includes(q));
+      const ok = !q || [r.finding_id, r.jenis, r.keterangan, r.dasar].join(" ").toLowerCase().includes(q);
       if (ok) { terlihat.push(i); daftar.appendChild(lis[i]); }
-      if (peta && penanda[i]) { if (ok) penanda[i].addTo(peta); else penanda[i].remove(); }
+      if (lapTemuan && penanda[i]) { if (ok) lapTemuan.addLayer(penanda[i]); else lapTemuan.removeLayer(penanda[i]); }
     });
-    hitung.textContent = terlihat.length === rows.length ? rows.length + (rows.length === 1 ? " finding" : " findings")
-      : terlihat.length + " of " + rows.length + " findings";
+    hitung.textContent = terlihat.length === rows.length ? rows.length + (rows.length === 1 ? " reason to reject" : " reasons to reject")
+      : terlihat.length + " of " + rows.length;
   }
   function langkah(d) {
     if (!terlihat.length) return;
@@ -787,7 +849,7 @@ function panelTemuan(rowsAsli, namaCluster) {
     const a = tautan("", u, { unduh: String(namaCluster || "cluster").replace(/[\\/:*?"<>|]+/g, "_") + "_findings.csv" });
     document.body.appendChild(a); a.click(); a.remove();
   }
-  cari.oninput = saringUlang; saring.onchange = saringUlang;
+  cari.oninput = saringUlang;
   el.querySelector("[data-a=prev]").onclick = () => langkah(-1);
   el.querySelector("[data-a=next]").onclick = () => langkah(1);
   el.querySelector("[data-a=csv]").onclick = csv;
@@ -797,7 +859,8 @@ function panelTemuan(rowsAsli, namaCluster) {
     try {
       const L = await leaflet();
       petaEl.textContent = "";
-      peta = L.map(petaEl);
+      peta = L.map(petaEl, { preferCanvas: true });
+      const kanvas = L.canvas({ padding: 0.3 });
       const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
                               // zoom asli 17 = sama dengan peta dasar Navigator QGIS (basemap.ZSAFE): di atas itu Esri
                               // sering belum punya citra ("Map data not yet available"), jadi ubin 17 diperbesar
@@ -806,13 +869,32 @@ function panelTemuan(rowsAsli, namaCluster) {
       const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
                               { maxZoom: 21, maxNativeZoom: 19, attribution: "© OpenStreetMap contributors" });
       sat.addTo(peta);
-      L.control.layers({ "Satellite": sat, "Street map": osm }).addTo(peta);
-      penanda = rows.map((r, i) => L.circleMarker([r.lat, r.lon], { radius: 7, color: "#fff", weight: 2, fillOpacity: .95,
-          fillColor: kelasTingkat(r) === "info" ? "#e0a100" : kelasTingkat(r) === "warning" ? "#e8590c" : "#c2361f" })
-        .bindTooltip(esc(r.finding_id || "") + " · " + esc(r.jenis || ""), { direction: "top" })
-        .on("click", () => pilih(i, true)));
+      // lapisan jaringan (dari data peta laporan HTML mesin) di bawah, temuan di atas
+      const jar = lapisanJaringan(L, petaData, kanvas);
+      const urut = ["Boundary", "Cables / routes", "Homepass", "Poles", "FAT / FDT / closure"];
+      const lapisan = {};
+      for (const n of urut) if (jar.grup[n]) { jar.grup[n].addTo(peta); lapisan[n] = jar.grup[n]; }
+      lapTemuan = L.layerGroup().addTo(peta);
+      const garisLap = L.layerGroup().addTo(peta);
+      penanda = rows.map((r, i) => {
+        const ln = garisTemuan[r.finding_id];
+        if (ln) {
+          const c = ln.map((p) => [p[1], p[0]]);
+          garisLap.addLayer(L.polyline(c, { renderer: kanvas, color: "#DA1E28", weight: 11, opacity: .3, interactive: false }));
+          garisLap.addLayer(L.polyline(c, { renderer: kanvas, color: "#FF4D4F", weight: 3.5, opacity: 1, interactive: false }));
+        }
+        return L.circleMarker([r.lat, r.lon], { renderer: kanvas, radius: 8, color: "#fff", weight: 2.5, fillOpacity: 1,
+            fillColor: "#DA1E28" })
+          .bindTooltip(esc(r.finding_id || "") + " · " + esc(r.jenis || ""), { direction: "top" })
+          .on("click", () => pilih(i, true));
+      });
+      lapisan["Reject findings"] = lapTemuan;
+      if (garisLap.getLayers().length) lapisan["Finding lines"] = garisLap;
+      L.control.layers({ "Satellite": sat, "Street map": osm }, lapisan, { collapsed: petaEl.clientWidth < 520 }).addTo(peta);
       saringUlang();
-      if (rows.length) peta.fitBounds(L.latLngBounds(rows.map((r) => [r.lat, r.lon])).pad(0.2), { maxZoom: 19 });
+      let bb = rows.length ? L.latLngBounds(rows.map((r) => [r.lat, r.lon])) : null;
+      for (const b of jar.batas) bb = bb ? bb.extend(b) : L.latLngBounds(b.getSouthWest(), b.getNorthEast());
+      if (bb) peta.fitBounds(bb.pad(0.1), { maxZoom: 19 });
     } catch (e) {
       petaEl.textContent = "Map not available (" + (e.message || e) + "). The list and links still work.";
     }

@@ -2,7 +2,7 @@
 
 Survey QC Seranta langsung di browser (Chrome/Edge) — tanpa instal aplikasi.
 
-**Buka:** https://jetstimo.github.io/seranta-web/
+**Buka:** https://seranta-qc.github.io/ (alamat lama jetstimo.github.io/seranta-web/ dialihkan otomatis)
 
 * Berkas survei dan data referensi diproses di laptop pemakai dan **tidak diunggah** ke server mana pun. Data
   referensi disimpan di penyimpanan browser sampai dihapus.
