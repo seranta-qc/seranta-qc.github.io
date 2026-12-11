@@ -604,6 +604,53 @@ function tombolSalin(teks, isi) {
   b.onclick = () => salin(isi(), b);
   return b;
 }
+/* ---------- isi ZIP/RAR sebagai folder biasa ----------
+   Chrome/Edge: "Save as folder" menulis isi arsip yang sudah diekstrak + hasil pemeriksaan ke folder pilihan pengguna
+   (struktur sama seperti Seranta di laptop). Browser lain: satu ZIP (klik kanan > Extract All, tanpa WinRAR). */
+let tungguBahan = null;
+const ukuranMB = (b) => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + " MB";
+function tombolFolder(bahan) {
+  const b = document.createElement("button");
+  b.className = "tombol kecil kedua"; b.type = "button";
+  const bisaFolder = typeof window.showDirectoryPicker === "function";
+  const label = bisaFolder ? "Save as folder" : "Extracted files (ZIP)";
+  b.textContent = label;
+  b.title = bahan.n + " files extracted from the ZIP/RAR (" + ukuranMB(bahan.ukuran) + ") plus the check results, as normal folders";
+  b.onclick = async () => {
+    if (tungguBahan) return;
+    let akar = null;
+    if (bisaFolder) {
+      try { akar = await window.showDirectoryPicker({ id: "seranta-hasil", mode: "readwrite" }); }
+      catch (e) { if (e && e.name === "AbortError") return; throw e; }
+    }
+    b.disabled = true; b.textContent = bisaFolder ? "Saving…" : "Preparing ZIP…";
+    try {
+      const m = await new Promise((ok, gagal) => { tungguBahan = { ok, gagal }; pekerja.postMessage({ t: "ambil_bahan", mode: bisaFolder ? "berkas" : "zip" }); });
+      if (bisaFolder) {
+        for (const f of m.files) {
+          let d = akar;
+          const bagian = f.path.split("/");
+          for (const s of bagian.slice(0, -1)) d = await d.getDirectoryHandle(s, { create: true });
+          const w = await (await d.getFileHandle(bagian[bagian.length - 1], { create: true })).createWritable();
+          await w.write(f.data); await w.close();
+        }
+        b.textContent = "Saved " + m.files.length + " files";
+      } else {
+        const u = url(m.zip, "application/zip"); urlLama.push(u);
+        const a = tautan("", u, { unduh: "Seranta_extracted_folder.zip" });
+        document.body.appendChild(a); a.click(); a.remove();
+        b.textContent = label;
+      }
+    } catch (e) {
+      b.textContent = "Not saved: " + String((e && e.message) || e).slice(0, 80);
+    } finally {
+      tungguBahan = null;
+      b.disabled = false;
+      setTimeout(() => { b.textContent = label; }, 6000);
+    }
+  };
+  return b;
+}
 async function tampilHasil(m) {
   clearInterval(jamId);
   const maya = (m.penting || []).length ? await simpanMaya(m.penting, m.dasar) : null;
@@ -621,6 +668,7 @@ async function tampilHasil(m) {
   lagi.className = "lagi";
   if (klaster.length > 1) lagi.appendChild(tombolSalin("Copy table", () => tsv(klaster)));
   if (m.n) { const z = url(m.zip, "application/zip"); urlLama.push(z); lagi.appendChild(tautan("Download all (ZIP)", z, { unduh: "Hasil_Survey_QC.zip" })); }
+  if (m.bahan && m.bahan.n) lagi.appendChild(tombolFolder(m.bahan));
   const ulang = document.createElement("button");
   ulang.className = "tombol kecil"; ulang.textContent = "Check another package";
   ulang.onclick = () => { tampil("layar-pilih"); $("pilih-folder").focus(); };
@@ -660,6 +708,16 @@ async function tampilHasil(m) {
     }
     // halaman depan hanya menampilkan temuan yang menjadi alasan reject; peringatan & catatan (WARNING/INFO lain)
     // tetap lengkap di laporan HTML/Word dan unduhan
+    // berkas Google Earth dari dalam ZIP/RAR cluster ini: langsung dibuka/diunduh tanpa mengekstrak arsip sendiri
+    const asal = (c.folder || "").replace(/\/INPUT[^/]*$/i, "");      // folder cluster = induk folder hasil INPUT_*
+    for (const g of ((m.bahan && m.bahan.kmz) || []).filter((g) => !g.dipakai && (klaster.length === 1 || (asal && g.path.startsWith(asal + "/"))))) {
+      g.dipakai = true;
+      const nama = g.path.split("/").pop();
+      const u = url(g.data, TIPE_MAYA[nama.split(".").pop().toLowerCase()] || "application/octet-stream"); urlLama.push(u);
+      const a = tautan("Google Earth: " + nama, u, { unduh: nama });
+      a.title = "From the archive: " + g.path;
+      wadah.appendChild(a);
+    }
     const tm = temuanUntuk(m.temuan, c.folder, klaster.length);
     const tmRows = tm.rows.filter((r) => alasanReject(r, tm.peta));
     const nCatatan = tm.rows.length - tmRows.length;
@@ -950,6 +1008,8 @@ pekerja.onmessage = (e) => {
     const p = Math.max(0, Math.min(100, m.p));
     $("bilah").style.width = p.toFixed(1) + "%"; $("bilah-wadah").setAttribute("aria-valuenow", String(Math.round(p)));
   } else if (m.t === "hasil") tampilHasil(m);
+  else if (m.t === "bahan") { if (tungguBahan) tungguBahan.ok(m); }
+  else if (m.t === "galat" && m.saat === "ambil_bahan") { if (tungguBahan) tungguBahan.gagal(new Error(m.teks)); }
   else if (m.t === "galat") {
     if (!siap) { chip("Failed to load — check your internet connection, then reload", "gagal"); return; }
     if (m.saat === "ref" || m.saat === "hapus_ref") { $("ref-status").textContent = "Failed to save: " + m.teks; $("pilih-ref").disabled = false; return; }

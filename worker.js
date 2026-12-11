@@ -177,9 +177,49 @@ _temuan`);
       log("warn", "Map layers not available: " + String((e && e.message) || e).slice(0, 200));
     }
   }
+  // 3.15.45 web: isi arsip yang sudah diekstrak (folder biasa). Berkas Google Earth (KMZ/KML) langsung dikirim; sisanya
+  // diambil saat pengguna menekan "Save as folder" / "Extracted files (ZIP)" (tetap di memori browser sampai cek berikut)
+  const bahan = (hasil.bahan || []).filter((p) => p.startsWith(dasar + "/"));
+  bahanTerakhir = { dasar, berkas: bahan.concat(baru.filter((p) => p.startsWith(dasar + "/") && !bahan.includes(p))) };
+  const kmz = [];
+  for (const p of bahan) {
+    if (!/\.km[lz]$/i.test(p)) continue;
+    try { kmz.push({ path: p.substring(dasar.length + 1), data: py.FS.readFile(p).buffer }); } catch (_) { /* dilewati */ }
+  }
+  const ukuranBahan = bahan.reduce((s, p) => { try { return s + py.FS.stat(p).size; } catch (_) { return s; } }, 0);
   kirim({ t: "hasil", ok: hasil.ok, galat: hasil.galat, detik: hasil.detik, n: baru.length, zip: zb, penting, cluster, dasar,
-          temuan },
-        [zb].concat(penting.map((x) => x.data)));
+          temuan, bahan: { n: bahan.length, ukuran: ukuranBahan, kmz } },
+        [zb].concat(penting.map((x) => x.data), kmz.map((x) => x.data)));
+}
+
+let bahanTerakhir = null;
+// berkas folder lengkap (isi arsip + hasil pemeriksaan): mode "berkas" = satu per satu (untuk ditulis ke folder pilihan),
+// mode "zip" = satu ZIP (browser tanpa izin menulis folder)
+function ambilBahan(mode) {
+  if (!bahanTerakhir || !bahanTerakhir.berkas.length) throw new Error("no extracted files are available; run the check again");
+  const { dasar, berkas } = bahanTerakhir;
+  if (mode === "zip") {
+    const zipPy = py.runPython(`
+import io, os, zipfile
+def _paket(baru, akar):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in baru:
+            if os.path.isfile(p):
+                z.write(p, os.path.relpath(p, akar))
+    return b.getvalue()
+_paket`);
+    const z = zipPy(py.toPy(berkas), dasar).toJs();
+    zipPy.destroy();
+    const zb = z.buffer.slice(z.byteOffset, z.byteOffset + z.byteLength);
+    kirim({ t: "bahan", mode, zip: zb }, [zb]);
+    return;
+  }
+  const files = [];
+  for (const p of berkas) {
+    try { files.push({ path: p.substring(dasar.length + 1), data: py.FS.readFile(p).buffer }); } catch (_) { /* dilewati */ }
+  }
+  kirim({ t: "bahan", mode, files }, files.map((x) => x.data));
 }
 
 onmessage = async (e) => {
@@ -189,6 +229,7 @@ onmessage = async (e) => {
     else if (m.t === "ref") await simpanRef(m.berkas);
     else if (m.t === "hapus_ref") await hapusRef();
     else if (m.t === "jalan") await jalan(m);
+    else if (m.t === "ambil_bahan") ambilBahan(m.mode);
   } catch (err) {
     kirim({ t: "galat", teks: String((err && err.message) || err), saat: m.t });
   }
