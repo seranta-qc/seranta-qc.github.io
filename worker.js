@@ -137,7 +137,31 @@ _paket`);
   const rel = (p) => (p.startsWith(dasar + "/") ? p.substring(dasar.length + 1) : p);
   const cluster = (hasil.cluster || []).map((c) => ({ cluster: c.cluster, status: c.status, remarks: c.remarks,
                                                       folder: rel(c.folder) }));
-  kirim({ t: "hasil", ok: hasil.ok, galat: hasil.galat, detik: hasil.detik, n: baru.length, zip: zb, penting, cluster, dasar },
+  // daftar temuan per cluster untuk panel Findings: dibaca dari <KODE>_QC_TEMUAN.shp tulisan mesin (kolom finding_id,
+  // status, severity, jenis, keterangan, nilai, batas, dasar, lon, lat; ID sama dengan laporan HTML & Word)
+  let temuan = [];
+  try {
+    const tPy = py.runPython(`
+import json, os, re
+def _temuan(baru, dasar):
+    from pyogrio import _shp
+    out = []
+    for p in baru:
+        if re.search(r"(^|_)QC_TEMUAN\\.dbf$", os.path.basename(p), re.I):
+            names, _dt, cols, _g, _s = _shp.read(p)
+            keep = ("finding_id", "status", "severity", "standar", "jenis", "keterangan", "nilai", "batas", "dasar",
+                    "lon", "lat")
+            rows = [{k: v for k, v in zip(names, vals) if k in keep} for vals in zip(*cols)]
+            out.append({"path": os.path.relpath(p, dasar).replace(os.sep, "/"), "rows": rows})
+    return json.dumps(out, default=str)
+_temuan`);
+    temuan = JSON.parse(tPy(py.toPy(baru), dasar));
+    tPy.destroy();
+  } catch (e) {
+    log("warn", "Findings list not available: " + String((e && e.message) || e).slice(0, 200));
+  }
+  kirim({ t: "hasil", ok: hasil.ok, galat: hasil.galat, detik: hasil.detik, n: baru.length, zip: zb, penting, cluster, dasar,
+          temuan },
         [zb].concat(penting.map((x) => x.data)));
 }
 

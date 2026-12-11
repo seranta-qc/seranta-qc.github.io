@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Seranta — FTTH survey QC</title>
 <meta name="description" content="QC for FTTH cluster surveys before design: Reject/Approve decisions, remarks, a Word report for the vendor and a map of findings. Processed on your laptop; files are never uploaded.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://overpass-api.de https://overpass.private.coffee; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://overpass-api.de https://overpass.private.coffee; img-src 'self' data: blob: https://cdn.jsdelivr.net https://server.arcgisonline.com https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net">
 <style>
   :root {
     --malam: #0f2a33; --malam-2: #16394a; --kabel: #19c2b0; --kabel-gelap: #0b7d73; --tiang: #f2b544;
@@ -146,7 +146,7 @@
   .lagi { display: flex; gap: 8px; flex-wrap: wrap; }
   .cl { background: var(--panel); border: 1px solid var(--garis); border-radius: 16px; padding: 18px 20px;
         display: grid; grid-template-columns: 140px 1fr; gap: 6px 22px; align-items: start; }
-  .cl > div:last-child { border-left: 1.5px dashed var(--garis); padding-left: 22px; min-height: 100%; }
+  .cl > div:nth-child(2) { border-left: 1.5px dashed var(--garis); padding-left: 22px; min-height: 100%; }
   .cap { font: 700 17px/1 var(--judul); letter-spacing: 1.6px; padding: 10px 10px 9px; border: 3px solid currentColor;
          border-radius: 6px; transform: rotate(-5deg); margin-top: 6px; text-align: center; justify-self: center; min-width: 118px;
          animation: cap .45s cubic-bezier(.2,.9,.3,1.2) both; }
@@ -157,6 +157,35 @@
   .cl h3 { margin: 0; font: 600 17px/1.3 var(--judul); overflow-wrap: anywhere; }
   .cl .alasan { margin: 6px 0 12px; color: var(--tinta-2); font-size: 14px; max-width: 72ch; }
   .cl .tautan { display: flex; gap: 8px; flex-wrap: wrap; }
+  /* panel Findings (seperti Navigator QC di QGIS) */
+  .tm { grid-column: 1 / -1; border-top: 1.5px dashed var(--garis); margin-top: 10px; padding-top: 14px; }
+  .tm-atas { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .tm-atas input, .tm-atas select { font: inherit; font-size: 14px; padding: 7px 10px; border: 1.5px solid #b9ccc7; border-radius: 8px;
+                                    background: #fff; color: var(--tinta); min-height: 36px; }
+  .tm-atas input { flex: 1 1 220px; }
+  .tm-hitung { font-size: 13px; color: var(--redup); margin-right: auto; font-variant-numeric: tabular-nums; }
+  .tm-isi { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 12px; }
+  .tm-daftar { list-style: none; margin: 0; padding: 0; max-height: 440px; overflow: auto; border: 1px solid var(--garis);
+               border-radius: 12px; }
+  .tm-daftar li { padding: 10px 12px; border-top: 1px solid var(--garis-2); }
+  .tm-daftar li:first-child { border-top: 0; }
+  .tm-daftar li.aktif { background: #eaf8f5; box-shadow: inset 4px 0 0 var(--kabel-gelap); }
+  .tm-pilih { all: unset; cursor: pointer; display: block; width: 100%; font: 600 14px/1.35 var(--judul); color: var(--tinta); }
+  .tm-pilih:focus-visible { outline: 3px solid var(--tiang); outline-offset: 2px; }
+  .tm-sev { display: inline-block; font: 700 11px/1 var(--judul); letter-spacing: .6px; padding: 3px 6px; border-radius: 4px;
+            margin-right: 6px; vertical-align: 1px; }
+  .tm-sev.error { color: var(--tolak); background: var(--tolak-muda); }
+  .tm-sev.warning { color: #a33a0b; background: #fdebe0; }
+  .tm-sev.info { color: var(--kuning); background: var(--kuning-muda); }
+  .tm-sev.lain { color: #4b5563; background: #eef0f2; }
+  .tm-daftar p { margin: 4px 0 6px; font-size: 13.5px; color: var(--tinta-2); overflow-wrap: anywhere; }
+  .tm-nilai { font-size: 12.5px; color: var(--redup); margin: 0 0 6px; }
+  .tm-aksi { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .tm-aksi .tombol.kecil { font-size: 13px; padding: 5px 9px; min-height: 30px; }
+  .tm-koord { font: 12.5px var(--mono); color: var(--redup); }
+  .tm-peta { min-height: 440px; border-radius: 12px; border: 1px solid var(--garis); background: #dfe8e5; overflow: hidden;
+             display: flex; align-items: center; justify-content: center; color: var(--redup); font-size: 14px; }
+  .tm-peta.leaflet-container { display: block; }
   .galat-box { background: var(--tolak-muda); border: 1px solid #efc2bc; border-radius: 14px; padding: 14px 18px; color: #7a1a12; }
 
   /* riwayat hari ini */
@@ -192,7 +221,9 @@
     .ref > svg { display: none; }
     .jenis { grid-column: 1; }
     .cl { grid-template-columns: 1fr; }
-    .cl > div:last-child { border-left: 0; padding-left: 0; }
+    .cl > div:nth-child(2) { border-left: 0; padding-left: 0; }
+    .tm-isi { grid-template-columns: 1fr; }
+    .tm-peta { min-height: 320px; }
     .cap { justify-self: start; }
     .rute .rumah, .rute text { display: none; }
   }
@@ -302,7 +333,7 @@
     <summary>About this check</summary>
     <ul>
       <li>The checking engine is the same as the official Seranta QGIS plugin (version <span id="versi-mesin">—</span>), so the rules and results are identical.</li>
-      <li>The internet is used only to load the app, OpenStreetMap road data and, if your reference folder contains a link, FINDIM from Google Sheets. Survey and reference files stay on this laptop.</li>
+      <li>The internet is used only to load the app, OpenStreetMap road data, map tiles for the findings map and, if your reference folder contains a link, FINDIM from Google Sheets. Survey and reference files stay on this laptop.</li>
       <li>The first load takes about a minute; after that it is fast. The first check with new reference files also takes longer (once per file version).</li>
       <li>.zip/.rar/.7z archives are opened automatically, including those inside folders or other archives. Split RAR archives (part1, part2, …) and password-protected archives must be extracted manually first.</li>
       <li>Legacy Excel .xls files cannot be read yet; save them as .xlsx first.</li>
@@ -622,6 +653,21 @@ async function tampilHasil(m) {
       const a = ext.startsWith("htm") ? tautan(labelBerkas(nama), u, { utama: true }) : tautan(labelBerkas(nama), u, { unduh: nama });
       if (ext.startsWith("htm")) wadah.insertBefore(a, wadah.firstChild); else wadah.appendChild(a);
     }
+    const tmRows = temuanUntuk(m.temuan, c.folder, klaster.length);
+    if (tmRows.length) {
+      const b = document.createElement("button");
+      b.className = "tombol kecil kedua"; b.type = "button";
+      b.textContent = "Findings (" + tmRows.length + ")"; b.setAttribute("aria-expanded", "false");
+      let panel = null;
+      b.onclick = () => {
+        if (!panel) { panel = panelTemuan(tmRows, c.cluster); kartu.appendChild(panel.el); panel.el.hidden = true; }
+        const buka = panel.el.hidden;
+        panel.el.hidden = !buka; b.setAttribute("aria-expanded", String(buka));
+        if (buka) panel.tampil();
+      };
+      wadah.insertBefore(b, wadah.firstChild ? wadah.firstChild.nextSibling : null);
+      if (klaster.length === 1) setTimeout(() => b.click(), 0);   // satu cluster: panel langsung terbuka
+    }
     h.appendChild(kartu);
   }
   if (sisa.length) {   // laporan gabungan batch, dll.
@@ -644,6 +690,134 @@ async function tampilHasil(m) {
   h.parentNode.insertBefore(h, $("layar-proses"));
   h.focus({ preventScroll: true });
   h.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+}
+
+/* ---------- panel Findings: seperti Navigator QC Seranta di QGIS ----------
+   Data dari <KODE>_QC_TEMUAN.shp tulisan mesin (ID F-0001.. sama dengan laporan HTML & Word). Peta: Leaflet + citra
+   satelit Esri / OpenStreetMap; hanya ubin peta di sekitar temuan yang diminta dari server peta. */
+let _leaflet = null;
+function leaflet() {
+  if (_leaflet) return _leaflet;
+  _leaflet = new Promise((ok, gagal) => {
+    const css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css";
+    css.integrity = "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="; css.crossOrigin = "";
+    document.head.appendChild(css);
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js";
+    s.integrity = "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="; s.crossOrigin = "";
+    s.onload = () => ok(window.L);
+    s.onerror = () => { _leaflet = null; gagal(new Error("the map library could not be loaded")); };
+    document.head.appendChild(s);
+  });
+  return _leaflet;
+}
+function temuanUntuk(temuan, folder, nCluster) {
+  const t = temuan || [];
+  const cocok = t.filter((x) => folder && x.path.startsWith(folder + "/"));
+  const pakai = cocok.length ? cocok : (nCluster === 1 && t.length === 1 ? t : []);
+  return pakai.flatMap((x) => x.rows || []);
+}
+const angka = (v) => (v === null || v === undefined || v === "" || isNaN(+v)) ? null : +v;
+const kelasTingkat = (r) => { const s = String(r.severity || "").toUpperCase();
+  return s === "ERROR" ? "error" : s === "WARNING" ? "warning" : (s === "INFO" || r.status === "INFO") ? "info" : "lain"; };
+function panelTemuan(rowsAsli, namaCluster) {
+  const rows = rowsAsli.map((r) => ({ ...r, lat: angka(r.lat), lon: angka(r.lon), nilai: angka(r.nilai), batas: angka(r.batas) }))
+    .filter((r) => r.lat !== null && r.lon !== null);
+  const el = document.createElement("div");
+  el.className = "tm";
+  el.innerHTML = "<div class='tm-atas'><input type='search' placeholder='Search ID, type or description' aria-label='Search findings'>" +
+    "<select aria-label='Filter findings'><option value=''>All findings</option><option value='cek'>Needs checking</option>" +
+    "<option value='info'>Info only</option></select><span class='tm-hitung' aria-live='polite'></span>" +
+    "<button class='tombol kecil kedua' type='button' data-a='prev'>‹ Previous</button>" +
+    "<button class='tombol kecil kedua' type='button' data-a='next'>Next ›</button>" +
+    "<button class='tombol kecil kedua' type='button' data-a='csv'>Download CSV</button></div>" +
+    "<div class='tm-isi'><ol class='tm-daftar'></ol><div class='tm-peta' role='region' aria-label='Map of findings'>Loading map…</div></div>";
+  const cari = el.querySelector("input"), saring = el.querySelector("select"), hitung = el.querySelector(".tm-hitung");
+  const daftar = el.querySelector(".tm-daftar"), petaEl = el.querySelector(".tm-peta");
+  let peta = null, penanda = [], terlihat = [], aktif = -1;
+  const lis = rows.map((r, i) => {
+    const li = document.createElement("li");
+    const kls = kelasTingkat(r), koord = r.lat.toFixed(7) + ", " + r.lon.toFixed(7);
+    const nilai = r.nilai !== null ? "Value " + r.nilai + (r.batas !== null ? " · limit " + r.batas : "") : "";
+    li.innerHTML = "<button class='tm-pilih' type='button'><span class='tm-sev " + kls + "'>" + esc(String(r.severity || r.status || "").toUpperCase()) +
+      "</span>" + esc(r.finding_id || "") + " · " + esc(r.jenis || "") + "</button><p>" + esc(r.keterangan || "") + "</p>" +
+      (nilai ? "<div class='tm-nilai'>" + esc(nilai) + "</div>" : "") + "<div class='tm-aksi'></div>";
+    const aksi = li.querySelector(".tm-aksi");
+    aksi.appendChild(tombolSalin("Copy coordinates", () => koord));
+    aksi.appendChild(tautan("Google Maps", "https://www.google.com/maps/search/?api=1&query=" + r.lat.toFixed(7) + "," + r.lon.toFixed(7), {}));
+    aksi.appendChild(tautan("Google Earth", "https://earth.google.com/web/@" + r.lat.toFixed(7) + "," + r.lon.toFixed(7) + ",0a,300d,35y,0h,0t,0r", {}));
+    const k = document.createElement("span"); k.className = "tm-koord"; k.textContent = koord; aksi.appendChild(k);
+    li.querySelector(".tm-pilih").onclick = () => pilih(i, false);
+    return li;
+  });
+  function pilih(i, dariPeta) {
+    if (aktif >= 0) lis[aktif].classList.remove("aktif");
+    aktif = i;
+    lis[i].classList.add("aktif");
+    lis[i].scrollIntoView({ block: dariPeta ? "center" : "nearest" });
+    if (peta) { peta.setView([rows[i].lat, rows[i].lon], Math.max(peta.getZoom(), 19)); penanda[i].openTooltip(); }
+  }
+  function saringUlang() {
+    const q = cari.value.trim().toLowerCase(), f = saring.value;
+    terlihat = [];
+    daftar.innerHTML = "";
+    rows.forEach((r, i) => {
+      const info = kelasTingkat(r) === "info";
+      const ok = (!f || (f === "info") === info) &&
+        (!q || [r.finding_id, r.jenis, r.keterangan, r.dasar].join(" ").toLowerCase().includes(q));
+      if (ok) { terlihat.push(i); daftar.appendChild(lis[i]); }
+      if (peta && penanda[i]) { if (ok) penanda[i].addTo(peta); else penanda[i].remove(); }
+    });
+    hitung.textContent = terlihat.length === rows.length ? rows.length + (rows.length === 1 ? " finding" : " findings")
+      : terlihat.length + " of " + rows.length + " findings";
+  }
+  function langkah(d) {
+    if (!terlihat.length) return;
+    const pos = terlihat.indexOf(aktif);
+    pilih(terlihat[pos < 0 ? 0 : (pos + d + terlihat.length) % terlihat.length], false);
+  }
+  function csv() {
+    const kol = [["finding_id", "ID"], ["status", "Status"], ["severity", "Severity"], ["jenis", "Type"], ["keterangan", "Description"],
+                 ["nilai", "Value"], ["batas", "Limit"], ["dasar", "Basis"], ["lat", "Latitude"], ["lon", "Longitude"]];
+    const q = (v) => '"' + String(v === null || v === undefined ? "" : v).replace(/"/g, '""') + '"';
+    const isi = "﻿" + kol.map((k) => q(k[1])).join(",") + "\n" +
+      terlihat.map((i) => kol.map((k) => q(rows[i][k[0]])).join(",")).join("\n");
+    const u = url(isi, "text/csv;charset=utf-8"); urlLama.push(u);
+    const a = tautan("", u, { unduh: String(namaCluster || "cluster").replace(/[\\/:*?"<>|]+/g, "_") + "_findings.csv" });
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  cari.oninput = saringUlang; saring.onchange = saringUlang;
+  el.querySelector("[data-a=prev]").onclick = () => langkah(-1);
+  el.querySelector("[data-a=next]").onclick = () => langkah(1);
+  el.querySelector("[data-a=csv]").onclick = csv;
+  saringUlang();
+  async function tampil() {
+    if (peta) { peta.invalidateSize(); return; }
+    try {
+      const L = await leaflet();
+      petaEl.textContent = "";
+      peta = L.map(petaEl);
+      const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+                              // zoom asli 17 = sama dengan peta dasar Navigator QGIS (basemap.ZSAFE): di atas itu Esri
+                              // sering belum punya citra ("Map data not yet available"), jadi ubin 17 diperbesar
+                              { maxZoom: 21, maxNativeZoom: 17,
+                                attribution: "Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community" });
+      const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                              { maxZoom: 21, maxNativeZoom: 19, attribution: "© OpenStreetMap contributors" });
+      sat.addTo(peta);
+      L.control.layers({ "Satellite": sat, "Street map": osm }).addTo(peta);
+      penanda = rows.map((r, i) => L.circleMarker([r.lat, r.lon], { radius: 7, color: "#fff", weight: 2, fillOpacity: .95,
+          fillColor: kelasTingkat(r) === "info" ? "#e0a100" : kelasTingkat(r) === "warning" ? "#e8590c" : "#c2361f" })
+        .bindTooltip(esc(r.finding_id || "") + " · " + esc(r.jenis || ""), { direction: "top" })
+        .on("click", () => pilih(i, true)));
+      saringUlang();
+      if (rows.length) peta.fitBounds(L.latLngBounds(rows.map((r) => [r.lat, r.lon])).pad(0.2), { maxZoom: 19 });
+    } catch (e) {
+      petaEl.textContent = "Map not available (" + (e.message || e) + "). The list and links still work.";
+    }
+  }
+  return { el, tampil };
 }
 
 /* ---------- riwayat hari ini (hanya di browser ini) ---------- */
