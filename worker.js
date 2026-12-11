@@ -137,7 +137,7 @@ _paket`);
   const rel = (p) => (p.startsWith(dasar + "/") ? p.substring(dasar.length + 1) : p);
   const cluster = (hasil.cluster || []).map((c) => ({ cluster: c.cluster, status: c.status, remarks: c.remarks,
                                                       folder: rel(c.folder) }));
-  kirim({ t: "hasil", ok: hasil.ok, galat: hasil.galat, detik: hasil.detik, n: baru.length, zip: zb, penting, cluster },
+  kirim({ t: "hasil", ok: hasil.ok, galat: hasil.galat, detik: hasil.detik, n: baru.length, zip: zb, penting, cluster, dasar },
         [zb].concat(penting.map((x) => x.data)));
 }
 

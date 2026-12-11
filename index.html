@@ -511,7 +511,7 @@ const kunciMaya = (u) => {
   return x.origin + "/__hasil__/" + encodeURIComponent(p);
 };
 const jalurMaya = (dasar, rel) => dasar + rel.split("/").map(encodeURIComponent).join("/");
-async function simpanMaya(berkas) {
+async function simpanMaya(berkas, akar) {
   if (!swSiap || !("caches" in window)) return null;
   try {
     const reg = await Promise.race([swSiap, new Promise((r) => setTimeout(() => r(null), 4000))]);
@@ -524,7 +524,10 @@ async function simpanMaya(berkas) {
       return c.put(kunciMaya(jalurMaya(dasar, p.path)),
                    new Response(new Blob([p.data]), { headers: { "Content-Type": TIPE_MAYA[ext] || "application/octet-stream" } }));
     }));
-    const lama = (await caches.keys()).filter((k) => k.startsWith("seranta-hasil-")).sort((a, b) =>
+    // peta path mesin (mis. /kerja/...) -> folder maya, untuk tautan file:/// di laporan (Buka di Google Earth)
+    await c.put(kunciMaya(dasar + "__peta.json"),
+                new Response(JSON.stringify({ dasar: akar || "" }), { headers: { "Content-Type": "application/json" } }));
+    const lama =(await caches.keys()).filter((k) => k.startsWith("seranta-hasil-")).sort((a, b) =>
       parseInt(b.slice(14), 36) - parseInt(a.slice(14), 36));
     for (const k of lama.slice(5)) await caches.delete(k);     // simpan 5 pemeriksaan terakhir saja
     return dasar;
@@ -564,7 +567,7 @@ function tombolSalin(teks, isi) {
 }
 async function tampilHasil(m) {
   clearInterval(jamId);
-  const maya = (m.penting || []).length ? await simpanMaya(m.penting) : null;
+  const maya = (m.penting || []).length ? await simpanMaya(m.penting, m.dasar) : null;
   sibuk = false;
   urlLama.forEach(URL.revokeObjectURL); urlLama = [];
   const h = $("layar-hasil");
@@ -593,7 +596,9 @@ async function tampilHasil(m) {
   }
   const sisa = (m.penting || []).filter((p) => PENTING.test(p.path));
   const buka = (p, tipe) => {           // laporan HTML: dari folder maya bila ada (tautan di dalamnya ikut jalan)
-    if (maya) return jalurMaya(maya, p.path);
+    // Hanya HTML dari folder maya: unduhan <a download> tidak lewat service worker di Chrome/Edge (-> 404), jadi
+    // Word/HPDB/xlsx di kartu hasil selalu blob.
+    if (maya && /^text\/html/.test(tipe)) return jalurMaya(maya, p.path);
     const u = url(p.data, tipe); urlLama.push(u); return u;
   };
   for (const c of klaster) {
