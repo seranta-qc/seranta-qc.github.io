@@ -2,12 +2,94 @@
    Menjalankan Python (Pyodide/WebAssembly) + mesin Seranta resmi di browser. Semua berkas hanya ada di memori
    browser ini dan di penyimpanan browser (IndexedDB) untuk data referensi; tidak ada yang dikirim ke server.
    Satu-satunya akses internet: unduh Pyodide & paket Python (sekali, lalu dari cache browser) dan kueri data jalan
-   OpenStreetMap (Overpass) yang juga dilakukan plugin QGIS. */
+   OpenStreetMap (Overpass) yang juga dilakukan plugin QGIS. Pembaca screenshot Salesforce (Tesseract, 3.15.50) dimuat dari
+   situs ini sendiri, hanya bila ada gambar yang perlu dibaca. */
 "use strict";
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
 importScripts(PYODIDE + "pyodide.js");
 
 let py = null;
+let ocr = null;                 // { mod, api } Tesseract 5 (tesseract.js-core 7, SIMD + LSTM), dimuat sekali bila perlu
+const EXT_GAMBAR = /\.(png|jpe?g|webp|bmp)$/i;
+
+// 3.15.50: pembaca screenshot Salesforce. Pengaturan sama dengan komponen ocr Simpul (desktop): data 'eng'
+// tessdata_fast, OEM LSTM_ONLY, PSM 11 (teks tersebar), gambar dibaca Leptonica dari berkas aslinya, keluaran TSV.
+async function siapOcr() {
+  if (ocr) return ocr;
+  kirim({ t: "tahap", teks: "Loading the screenshot reader (first time only)…" });
+  importScripts("ocr/tesseract-core-simd-lstm.js");
+  const mod = await TesseractCore({ locateFile: (f) => "ocr/" + f });
+  let data = null;
+  const lok = "/data/ocr/eng_fast_4.1.0.traineddata";
+  if (py.FS.analyzePath(lok).exists) data = py.FS.readFile(lok);
+  else {
+    const r = await fetch("ocr/eng.traineddata");
+    if (!r.ok) throw new Error("screenshot reader data could not be downloaded (HTTP " + r.status + ")");
+    data = new Uint8Array(await r.arrayBuffer());
+    py.FS.mkdirTree("/data/ocr");
+    py.FS.writeFile(lok, data);
+    await syncfs(false);
+  }
+  mod.FS.writeFile("/eng.traineddata", data);
+  const api = new mod.TessBaseAPI();
+  if (api.Init(null, "eng", 1) !== 0) throw new Error("screenshot reader could not start");
+  api.SetVariable("tessedit_pageseg_mode", "11");
+  ocr = { mod, api };
+  return ocr;
+}
+
+// dipanggil SINKRON dari Python (seranta/sf_gambar.py -> web_jalan._ocr_web)
+self.serantaOcr = (jsonPaths) => {
+  const out = {};
+  for (const p of JSON.parse(jsonPaths)) {
+    if (!ocr) { out[p] = { galat: "screenshot reader not loaded in this browser" }; continue; }
+    try {
+      ocr.mod.FS.writeFile("/input", py.FS.readFile(p));
+      ocr.api.SetImageFile(1, 0);
+      ocr.api.Recognize(null);
+      out[p] = { tsv: ocr.api.GetTSVText() };
+      ocr.api.Clear();
+    } catch (e) {
+      out[p] = { galat: "OCR failed: " + String((e && e.message) || e).slice(0, 160) };
+    }
+  }
+  return JSON.stringify(out);
+};
+
+function adaGambar(akar) {
+  if (!py.FS.analyzePath(akar).exists) return false;
+  for (const x of py.FS.readdir(akar)) {
+    if (x === "." || x === ".." || x === ".arsip") continue;
+    const q = akar + "/" + x;
+    if (py.FS.isDir(py.FS.stat(q).mode) ? adaGambar(q) : EXT_GAMBAR.test(x)) return true;
+  }
+  return false;
+}
+
+async function ocrBilaPerlu(m) {
+  const perlu = m.arsip || (m.berkas || []).some((b) => EXT_GAMBAR.test(b.path)) ||
+    (m.arsipWeb || []).some((a) => (a.files || []).some((b) => EXT_GAMBAR.test(b.path))) ||
+    adaGambar("/data/sf") || adaGambar("/data/ref");
+  if (!perlu) return;
+  try { await siapOcr(); } catch (e) {
+    log("warn", "Screenshot reader not available: " + String((e && e.message) || e).slice(0, 160) +
+        " (Salesforce screenshots are not read; pasted task pages and report exports still are)");
+  }
+}
+
+async function sfAksi(m) {
+  const wj = py.pyimport("web_jalan");
+  let a = m.teks || m.path || "", b = "";
+  if (m.aksi === "gambar") {
+    await siapOcr();
+    b = m.ext || ".png";
+    a = "/tmp/sf_tempel" + b;
+    py.FS.writeFile(a, new Uint8Array(m.data));
+  }
+  const r = JSON.parse(String(wj.sf_aksi(m.aksi, a, b)));
+  await syncfs(false);
+  kirim({ t: "sf", aksi: m.aksi, hasil: r.hasil, daftar: r.daftar });
+}
 const kirim = (m, tr) => postMessage(m, tr || []);
 const log = (jenis, teks) => kirim({ t: "log", jenis, teks });
 
@@ -60,6 +142,7 @@ async function mulai() {
   await syncfs(true);
   py.FS.mkdirTree("/data/ref");
   py.FS.mkdirTree("/data/cache");
+  py.FS.mkdirTree("/data/sf");
   kirim({ t: "tahap", teks: "Loading the Seranta engine…" });
   const r = await fetch("mesin.zip", { cache: "no-cache" });
   if (!r.ok) throw new Error("mesin.zip could not be downloaded (HTTP " + r.status + ")");
@@ -67,6 +150,7 @@ async function mulai() {
   py.runPython("import sys\nfor p in ('/mesin/py', '/mesin'):\n    sys.path.insert(0, p)");
   const info = py.runPython("import web_jalan\nweb_jalan.siapkan('/mesin', '/data/cache')['versi']");
   kirim({ t: "siap", versi: String(info), ref: hitung("/data/ref") });
+  try { await sfAksi({ aksi: "daftar" }); } catch (e) { log("warn", "Salesforce list: " + String((e && e.message) || e).slice(0, 160)); }
   await panaskan();
 }
 
@@ -113,6 +197,7 @@ async function jalan(m) {
     }
   }
   if ((m.arsipWeb || []).length) log("info", (m.arsipWeb || []).length + " RAR/7z archive(s) opened in the browser");
+  await ocrBilaPerlu(m);
   const outdir = "/kerja/" + m.akar;
   const arsip = m.arsip ? "/kerja/" + m.arsip : "";
   const wj = py.pyimport("web_jalan");
@@ -243,6 +328,7 @@ onmessage = async (e) => {
     else if (m.t === "hapus_ref") await hapusRef();
     else if (m.t === "jalan") await jalan(m);
     else if (m.t === "ambil_bahan") ambilBahan(m.mode);
+    else if (m.t === "sf") await sfAksi(m);
   } catch (err) {
     kirim({ t: "galat", teks: String((err && err.message) || err), saat: m.t });
   }

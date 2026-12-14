@@ -113,6 +113,20 @@
   .ref .tbl { display: flex; gap: 8px; }
   .jenis { grid-column: 2 / -1; display: flex; gap: 6px 18px; flex-wrap: wrap; margin-top: 6px; }
   .jenis:empty { display: none; }
+  /* 3.15.50 tempelan Salesforce: satu baris per task, ID cluster lebih dulu (yang dicocokkan mesin) */
+  .sf-daftar { grid-column: 2 / -1; margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; }
+  .sf-daftar:empty { display: none; }
+  .sf-daftar li { display: grid; grid-template-columns: 7.5em 1fr auto auto; gap: 4px 12px; align-items: center;
+                  padding: 5px 0; border-top: 1px solid var(--garis); }
+  .sf-daftar .id { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .sf-daftar .isi { color: var(--tinta-2); overflow-wrap: anywhere; }
+  .sf-daftar .asal { color: var(--redup); font-size: 12px; }
+  .sf-daftar li.belum .isi { color: var(--kuning); }
+  .sf-pesan { grid-column: 2 / -1; font-size: 13px; margin: 4px 0 0; }
+  .sf-pesan:empty { display: none; }
+  .sf-pesan.ok { color: var(--terima); }
+  .sf-pesan.tidak { color: var(--kuning); }
+  #sf.atas { outline: 2px dashed var(--kabel); outline-offset: 2px; }
   .jenis span { font-size: 13px; color: var(--tinta-2); display: inline-flex; align-items: center; gap: 7px; }
   .jenis span::before { content: ""; width: 14px; height: 4px; border-radius: 2px; background: var(--kabel); }
   .jenis span.tidak { color: var(--kuning); }
@@ -315,6 +329,21 @@
       <button class="tombol bahaya kecil" id="hapus-ref" hidden>Delete</button>
     </div>
     <div class="jenis" id="ref-jenis" aria-label="Reference data coverage"></div>
+  </section>
+
+  <section class="ref" id="sf" aria-labelledby="sf-judul">
+    <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8l1 2h2.5A1.5 1.5 0 0 1 21 7.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-11A1.5 1.5 0 0 1 4.5 6H7zM8 11h8M8 15h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    <div class="teks">
+      <b id="sf-judul">Salesforce task pages</b>
+      <small id="sf-status">Open a cluster's task in Salesforce, press Ctrl+A then Ctrl+C (or take a screenshot with Win+Shift+S), come back and press Ctrl+V here. Only the task whose Cluster ID Temporary matches the checked cluster is used.</small>
+    </div>
+    <div class="tbl">
+      <button class="tombol kedua kecil" id="sf-tempel">Paste</button>
+      <label class="tombol kedua kecil" for="sf-pilih">Choose screenshots</label>
+      <input type="file" id="sf-pilih" accept=".png,.jpg,.jpeg,.webp,.bmp,.txt" multiple>
+    </div>
+    <p class="sf-pesan" id="sf-pesan" role="status" aria-live="polite"></p>
+    <ul class="sf-daftar" id="sf-daftar" aria-label="Saved Salesforce tasks"></ul>
   </section>
 
   <section id="layar-proses" class="proses" hidden aria-labelledby="proses-judul">
@@ -992,6 +1021,77 @@ $("riwayat-salin").onclick = (e) => salin(tsv(bacaRiwayat()), e.target);
 $("riwayat-hapus").onclick = () => { if (confirm("Clear today's history?")) { simpanRiwayat([]); gambarRiwayat(); } };
 gambarRiwayat();
 
+/* ---------- 3.15.50 tempelan Salesforce (disimpan di browser ini: /data/sf) ---------- */
+let sfSibuk = false;
+function sfPesan(teks, ok) {
+  const p = $("sf-pesan");
+  p.textContent = teks || ""; p.className = "sf-pesan" + (teks ? (ok ? " ok" : " tidak") : "");
+}
+function gambarSf(daftar) {
+  const ul = $("sf-daftar"); ul.textContent = "";
+  const n = (daftar || []).filter((x) => x.id).length;
+  $("sf").classList.toggle("kosong", false);
+  if (n) $("sf-status").textContent = n + (n === 1 ? " task" : " tasks") + " saved in this browser. Paste the next cluster's page with Ctrl+V; a new paste for the same cluster replaces the old one.";
+  for (const x of daftar || []) {
+    const li = document.createElement("li");
+    if (!x.id) li.className = "belum";
+    const isi = x.id ? [x.name, x.kel, x.lms, x.hp ? x.hp + " HP" : ""].filter(Boolean).join(" · ") : "Not read yet: " + x.berkas;
+    li.innerHTML = "<span class='id'>" + esc(x.id || "—") + "</span><span class='isi'>" + esc(isi) + "</span><span class='asal'>" + esc(x.sumber_en || x.sumber || "") + "</span>";
+    const b = document.createElement("button");
+    b.className = "tombol bahaya kecil"; b.textContent = "Remove"; b.setAttribute("aria-label", "Remove " + (x.id || x.berkas));
+    b.onclick = () => { if (!sfSibuk) { sfSibuk = true; pekerja.postMessage({ t: "sf", aksi: "hapus", path: x.path }); } };
+    li.appendChild(b); ul.appendChild(li);
+  }
+}
+async function sfKirim(item) {
+  if (!siap) { sfPesan("Wait until the engine is ready, then paste again.", false); return; }
+  if (sfSibuk) return;
+  sfSibuk = true;
+  if (item.berkasTeks) item = { teks: await item.berkasTeks.text() };
+  if (item.teks !== undefined) { sfPesan("Reading the pasted page…", true); pekerja.postMessage({ t: "sf", aksi: "teks", teks: item.teks }); return; }
+  sfPesan("Reading the screenshot…", true);
+  const data = await item.file.arrayBuffer();
+  const ext = "." + ((item.file.name || "").split(".").pop() || (item.file.type || "image/png").split("/")[1] || "png").toLowerCase().replace("jpeg", "jpg");
+  pekerja.postMessage({ t: "sf", aksi: "gambar", data, ext: /^\.(png|jpg|webp|bmp)$/.test(ext) ? ext : ".png" }, [data]);
+}
+const sfAntre = [];
+async function sfBerikut() { if (!sfSibuk && sfAntre.length) await sfKirim(sfAntre.shift()); }
+function sfTambah(items) { sfAntre.push(...items); sfBerikut(); }
+document.addEventListener("paste", (e) => {
+  const tg = e.target;
+  if (tg && (tg.tagName === "INPUT" || tg.tagName === "TEXTAREA" || tg.isContentEditable)) return;
+  const cd = e.clipboardData; if (!cd) return;
+  const gb = [...cd.files].filter((f) => /^image\//.test(f.type));
+  if (gb.length) { e.preventDefault(); sfTambah(gb.map((f) => ({ file: f }))); return; }
+  const tx = cd.getData("text/plain");
+  if (tx && tx.trim()) { e.preventDefault(); sfTambah([{ teks: tx }]); }
+});
+$("sf-tempel").onclick = async () => {
+  try {
+    const items = await navigator.clipboard.read();
+    for (const it of items) {
+      const tp = it.types.find((x) => /^image\//.test(x));
+      if (tp) { const bl = await it.getType(tp); sfTambah([{ file: new File([bl], "tempel." + tp.split("/")[1], { type: tp }) }]); return; }
+      if (it.types.includes("text/plain")) { sfTambah([{ teks: await (await it.getType("text/plain")).text() }]); return; }
+    }
+    sfPesan("The clipboard is empty: copy the task page or take a screenshot first.", false);
+  } catch (_) {
+    sfPesan("Press Ctrl+V on this page to paste (the browser did not allow reading the clipboard from the button).", false);
+  }
+};
+$("sf-pilih").onchange = (e) => {
+  const fs = [...e.target.files]; e.target.value = "";
+  sfTambah(fs.map((f) => (/\.txt$/i.test(f.name) ? { berkasTeks: f } : { file: f })));
+};
+const zonaSf = $("sf");
+for (const ev of ["dragenter", "dragover"]) zonaSf.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); zonaSf.classList.add("atas"); });
+for (const ev of ["dragleave", "drop"]) zonaSf.addEventListener(ev, () => zonaSf.classList.remove("atas"));
+zonaSf.addEventListener("drop", (e) => {
+  e.preventDefault(); e.stopPropagation();
+  const fs = [...(e.dataTransfer && e.dataTransfer.files || [])].filter((f) => /\.(png|jpe?g|webp|bmp|txt)$/i.test(f.name));
+  sfTambah(fs.map((f) => (/\.txt$/i.test(f.name) ? { berkasTeks: f } : { file: f })));
+});
+
 /* ---------- pesan dari pekerja ---------- */
 pekerja.onmessage = (e) => {
   const m = e.data;
@@ -1008,6 +1108,15 @@ pekerja.onmessage = (e) => {
     const p = Math.max(0, Math.min(100, m.p));
     $("bilah").style.width = p.toFixed(1) + "%"; $("bilah-wadah").setAttribute("aria-valuenow", String(Math.round(p)));
   } else if (m.t === "hasil") tampilHasil(m);
+  else if (m.t === "sf") {
+    sfSibuk = false;
+    if (siap && !sibuk) chip("Ready · engine " + $("versi-mesin").textContent, "siap");
+    if (m.hasil) sfPesan((m.hasil.ok ? "✓ " : "") + (m.hasil.pesan_en || m.hasil.pesan || ""), !!m.hasil.ok);
+    else if (m.aksi === "hapus") sfPesan("Removed (moved to the archive; no longer read).", true);
+    gambarSf(m.daftar);
+    sfBerikut();
+  }
+  else if (m.t === "galat" && m.saat === "sf") { sfSibuk = false; sfPesan("Not saved: " + m.teks, false); sfBerikut(); }
   else if (m.t === "bahan") { if (tungguBahan) tungguBahan.ok(m); }
   else if (m.t === "galat" && m.saat === "ambil_bahan") { if (tungguBahan) tungguBahan.gagal(new Error(m.teks)); }
   else if (m.t === "galat") {
