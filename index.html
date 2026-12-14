@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Seranta — FTTH survey QC</title>
 <meta name="description" content="QC for FTTH cluster surveys before design: Reject/Approve decisions, remarks, a Word report for the vendor and a map of findings. Processed on your laptop; files are never uploaded.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://overpass-api.de https://overpass.private.coffee; img-src 'self' data: blob: https://cdn.jsdelivr.net https://server.arcgisonline.com https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://overpass-api.de https://overpass.private.coffee https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com; img-src 'self' data: blob: https://cdn.jsdelivr.net https://server.arcgisonline.com https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net">
 <style>
   :root {
     --malam: #0f2a33; --malam-2: #16394a; --kabel: #19c2b0; --kabel-gelap: #0b7d73; --tiang: #f2b544;
@@ -392,7 +392,7 @@ function setRef(r) {
   refAda = !!(r && r.n);
   $("ref").classList.toggle("kosong", !refAda);
   $("ref-status").textContent = refAda ? "Stored in this browser: " + r.n + (r.n === 1 ? " file (" : " files (") + ukuran(r.ukuran) + ")"
-    : "None yet. Choose a folder containing Funnel, Design Lite, FINDIM (Excel or a Google Sheets .url link) and Obstacle. You only need to do this once.";
+    : "None yet. Choose a folder containing Funnel, Design Lite, FINDIM (Excel or a Google Sheets .url link) and Obstacle. You only need to do this once. A Salesforce report export (CSV/XLSX) can go here or in the cluster folder.";
   $("tbl-ref").textContent = refAda ? "Replace" : "Choose folder";
   $("hapus-ref").hidden = !refAda;
   gambarJenis();

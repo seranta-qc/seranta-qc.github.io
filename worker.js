@@ -67,6 +67,18 @@ async function mulai() {
   py.runPython("import sys\nfor p in ('/mesin/py', '/mesin'):\n    sys.path.insert(0, p)");
   const info = py.runPython("import web_jalan\nweb_jalan.siapkan('/mesin', '/data/cache')['versi']");
   kirim({ t: "siap", versi: String(info), ref: hitung("/data/ref") });
+  await panaskan();
+}
+
+// 3.15.49: cache Funnel / Design Lite disiapkan di latar (sekali per versi berkas), seperti plugin QGIS dan Simpul.
+// Pemeriksaan yang diminta selama ini berjalan setelahnya dan langsung memakai cache (tidak mengurai dua kali).
+async function panaskan() {
+  try {
+    const r = String(py.pyimport("web_jalan").panaskan("/data/ref"));
+    if (r) { await syncfs(false); log("info", r); }
+  } catch (e) {
+    log("warn", "Reference cache not prepared in advance (the check will build it): " + String((e && e.message) || e).slice(0, 160));
+  }
 }
 
 async function simpanRef(berkas) {
@@ -75,6 +87,7 @@ async function simpanRef(berkas) {
   tulis("/data/ref", berkas);
   await syncfs(false);
   kirim({ t: "ref", ref: hitung("/data/ref") });
+  await panaskan();
 }
 
 async function hapusRef() {
