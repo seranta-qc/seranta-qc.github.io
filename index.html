@@ -482,6 +482,16 @@ function relAman(p) {
   const s = p.replace(/\\/g, "/").split("/").filter((x) => x && x !== ".");
   return s.some((x) => x === "..") || /^[a-z]:$/i.test(s[0] || "") ? null : s.join("/");
 }
+/* 16 Des 2026: RAR/7z yang menyimpan berkas TANPA kompresi (WinRAR 7 menyimpan .docx/.kmz apa adanya) di ujungnya
+   memuat penanda akhir ZIP milik .docx itu, sehingga libarchive (deteksi format otomatis) membacanya sebagai ZIP: isi
+   .docx yang keluar, bukan isi arsip (HPDB 'tidak ditemukan'). Penanda ZIP hanya dicari di 16 kB terakhir; untuk arsip
+   berkepala RAR/7z ditambahkan 128 kB nol di belakang (data setelah penanda akhir RAR/7z diabaikan pembacanya). */
+function padArsip(buf) {
+  const h = new Uint8Array(buf, 0, Math.min(6, buf.byteLength));
+  const rar = h[0] === 0x52 && h[1] === 0x61 && h[2] === 0x72 && h[3] === 0x21 && h[4] === 0x1a && h[5] === 0x07;
+  const z7 = h[0] === 0x37 && h[1] === 0x7a && h[2] === 0xbc && h[3] === 0xaf && h[4] === 0x27 && h[5] === 0x1c;
+  return new Uint8Array(rar || z7 ? 131072 : 0);
+}
 async function siapkanArsip(berkas, tahap) {
   // Isi tiap .rar/.7z (kunci = sha1 isinya) untuk mesin; .zip dibuka Python sendiri, di sini hanya dicari arsip di
   // dalamnya. -> [{kunci, files:[{path, data}]}] atau [{kunci, galat}]
@@ -498,7 +508,7 @@ async function siapkanArsip(berkas, tahap) {
     let ar = null;
     try {
       const A = await libarchive();
-      ar = await A.open(new File([a.data], nama));
+      ar = await A.open(new File(zip ? [a.data] : [a.data, padArsip(a.data)], nama));
       if (!zip && await ar.hasEncryptedData()) { hasil.push({ kunci, galat: "password-protected archive" }); continue; }
       const files = [];
       if (!zip) await ar.extractFiles();
@@ -684,6 +694,8 @@ async function tampilHasil(m) {
   clearInterval(jamId);
   const maya = (m.penting || []).length ? await simpanMaya(m.penting, m.dasar) : null;
   sibuk = false;
+  // label status kembali 'Ready' (dulu tertinggal di tahap terakhir, mis. 'Loading the screenshot reader…')
+  if (siap) chip("Ready · engine " + $("versi-mesin").textContent, "siap");
   urlLama.forEach(URL.revokeObjectURL); urlLama = [];
   const h = $("layar-hasil");
   h.innerHTML = "";
