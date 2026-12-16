@@ -1023,6 +1023,8 @@ gambarRiwayat();
 
 /* ---------- 3.15.50 tempelan Salesforce (disimpan di browser ini: /data/sf) ---------- */
 let sfSibuk = false;
+let sfStatusAwal = null;
+const sfHapusAntre = new Set();
 function sfPesan(teks, ok) {
   const p = $("sf-pesan");
   p.textContent = teks || ""; p.className = "sf-pesan" + (teks ? (ok ? " ok" : " tidak") : "");
@@ -1031,7 +1033,9 @@ function gambarSf(daftar) {
   const ul = $("sf-daftar"); ul.textContent = "";
   const n = (daftar || []).filter((x) => x.id).length;
   $("sf").classList.toggle("kosong", false);
-  if (n) $("sf-status").textContent = n + (n === 1 ? " task" : " tasks") + " saved in this browser. Paste the next cluster's page with Ctrl+V; a new paste for the same cluster replaces the old one.";
+  // teks awal disimpan sekali, supaya status kembali benar setelah semua task dihapus (dulu tetap "1 task saved")
+  if (sfStatusAwal === null) sfStatusAwal = $("sf-status").textContent;
+  $("sf-status").textContent = n ? n + (n === 1 ? " task" : " tasks") + " saved in this browser. Paste the next cluster's page with Ctrl+V; a new paste for the same cluster replaces the old one." : sfStatusAwal;
   for (const x of daftar || []) {
     const li = document.createElement("li");
     if (!x.id) li.className = "belum";
@@ -1039,7 +1043,16 @@ function gambarSf(daftar) {
     li.innerHTML = "<span class='id'>" + esc(x.id || "—") + "</span><span class='isi'>" + esc(isi) + "</span><span class='asal'>" + esc(x.sumber_en || x.sumber || "") + "</span>";
     const b = document.createElement("button");
     b.className = "tombol bahaya kecil"; b.textContent = "Remove"; b.setAttribute("aria-label", "Remove " + (x.id || x.berkas));
-    b.onclick = () => { if (!sfSibuk) { sfSibuk = true; pekerja.postMessage({ t: "sf", aksi: "hapus", path: x.path }); } };
+    // Remove masuk antrean yang sama dengan tempelan: dulu klik saat screenshot masih dibaca (OCR) diabaikan diam-diam
+    if (sfHapusAntre.has(x.path)) { b.disabled = true; b.textContent = "Removing…"; }
+    b.onclick = () => {
+      if (sfHapusAntre.has(x.path)) return;
+      sfHapusAntre.add(x.path);
+      for (const bb of ul.querySelectorAll("button")) if (bb.dataset.path === x.path) { bb.disabled = true; bb.textContent = "Removing…"; }
+      if (sfSibuk) sfPesan("Will be removed as soon as the current step finishes…", true);
+      sfTambah([{ hapus: x.path }]);
+    };
+    b.dataset.path = x.path;
     li.appendChild(b); ul.appendChild(li);
   }
 }
@@ -1047,6 +1060,7 @@ async function sfKirim(item) {
   if (!siap) { sfPesan("Wait until the engine is ready, then paste again.", false); return; }
   if (sfSibuk) return;
   sfSibuk = true;
+  if (item.hapus !== undefined) { pekerja.postMessage({ t: "sf", aksi: "hapus", path: item.hapus }); return; }
   if (item.berkasTeks) item = { teks: await item.berkasTeks.text() };
   if (item.teks !== undefined) { sfPesan("Reading the pasted page…", true); pekerja.postMessage({ t: "sf", aksi: "teks", teks: item.teks }); return; }
   sfPesan("Reading the screenshot…", true);
@@ -1110,13 +1124,20 @@ pekerja.onmessage = (e) => {
   } else if (m.t === "hasil") tampilHasil(m);
   else if (m.t === "sf") {
     sfSibuk = false;
+    if (m.aksi === "hapus") for (const p of [...sfHapusAntre]) if (!sfAntre.some((x) => x.hapus === p)) sfHapusAntre.delete(p);
     if (siap && !sibuk) chip("Ready · engine " + $("versi-mesin").textContent, "siap");
     if (m.hasil) sfPesan((m.hasil.ok ? "✓ " : "") + (m.hasil.pesan_en || m.hasil.pesan || ""), !!m.hasil.ok);
     else if (m.aksi === "hapus") sfPesan("Removed (moved to the archive; no longer read).", true);
     gambarSf(m.daftar);
     sfBerikut();
   }
-  else if (m.t === "galat" && m.saat === "sf") { sfSibuk = false; sfPesan("Not saved: " + m.teks, false); sfBerikut(); }
+  else if (m.t === "galat" && m.saat === "sf") {
+    sfSibuk = false;
+    for (const p of [...sfHapusAntre]) if (!sfAntre.some((x) => x.hapus === p)) sfHapusAntre.delete(p);
+    sfPesan("Not saved: " + m.teks, false);
+    for (const bb of $("sf-daftar").querySelectorAll("button")) if (!sfHapusAntre.has(bb.dataset.path)) { bb.disabled = false; bb.textContent = "Remove"; }
+    sfBerikut();
+  }
   else if (m.t === "bahan") { if (tungguBahan) tungguBahan.ok(m); }
   else if (m.t === "galat" && m.saat === "ambil_bahan") { if (tungguBahan) tungguBahan.gagal(new Error(m.teks)); }
   else if (m.t === "galat") {
