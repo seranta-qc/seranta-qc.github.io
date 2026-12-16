@@ -156,7 +156,103 @@ async function mulai() {
 
 // 3.15.49: cache Funnel / Design Lite disiapkan di latar (sekali per versi berkas), seperti plugin QGIS dan Simpul.
 // Pemeriksaan yang diminta selama ini berjalan setelahnya dan langsung memakai cache (tidak mengurai dua kali).
+// 16 Des 2026: dulu cache dibangun di pekerja ini juga, jadi tempelan Salesforce (dan Remove) menunggu sampai selesai
+// (Funnel 81 MB: beberapa menit di browser). Kini berkas referensi yang cachenya belum ada dikirim ke pekerja KEDUA
+// (salinan worker.js, memori saja, tanpa IndexedDB); hasil cache (fungsi mesin yang sama, letak & isi sama) ditulis
+// kembali ke sini. Pemeriksaan yang diminta selama itu menunggu hasilnya (tidak membangun dua kali).
+let panas = null;          // Promise selama cache disiapkan di pekerja kedua
+let panasBatal = null;     // fungsi untuk menghentikannya (data referensi diganti/dihapus)
 async function panaskan() {
+  let perlu = null;
+  try { perlu = JSON.parse(String(py.pyimport("web_jalan").panas_perlu("/data/ref"))); } catch (e) {
+    log("warn", "Reference cache check: " + String((e && e.message) || e).slice(0, 160));
+  }
+  if (perlu && !perlu.length) return;
+  if (!perlu || typeof Worker === "undefined") { await panaskanDiSini(); return; }
+  panas = (async () => {
+    let ok = false, batal = false;
+    try { ok = await panasLatar(perlu); } catch (e) {
+      batal = e && e.batal;
+      if (!batal) log("warn", "Reference cache could not be prepared in the background (" +
+                      String((e && e.message) || e).slice(0, 160) + "); preparing it here");
+    }
+    if (!ok && !batal) await panaskanDiSini();
+    panas = null;
+  })();
+}
+
+function panasLatar(perlu) {
+  return new Promise((ok, gagal) => {
+    const w = new Worker("worker.js");
+    const t0 = Date.now();
+    panasBatal = () => { w.terminate(); panasBatal = null; const e = new Error("cancelled"); e.batal = true; gagal(e); };
+    const files = perlu.map((p) => ({ path: p, data: py.FS.readFile(p).buffer, mtime: py.FS.stat(p).mtime.getTime() }));
+    w.onmessage = async (e) => {
+      const m = e.data;
+      if (m.t === "panas_hasil") {
+        w.terminate(); panasBatal = null;
+        try {
+          for (const f of m.files) {
+            py.FS.mkdirTree(f.path.substring(0, f.path.lastIndexOf("/")));
+            py.FS.writeFile(f.path, new Uint8Array(f.data));
+          }
+          await syncfs(false);
+          const sisa = JSON.parse(String(py.pyimport("web_jalan").panas_perlu("/data/ref")));
+          if (m.ringkas) log("info", m.ringkas + " (in the background, " + Math.round((Date.now() - t0) / 1000) + " s in all)");
+          ok(sisa.length === 0);
+        } catch (x) { gagal(x); }
+      } else if (m.t === "galat") { w.terminate(); panasBatal = null; gagal(new Error(m.teks)); }
+    };
+    w.onerror = (e) => { w.terminate(); panasBatal = null; gagal(new Error((e && e.message) || "background worker failed")); };
+    w.postMessage({ t: "panas", files }, files.map((f) => f.data));
+  });
+}
+
+// pekerja kedua: mesin yang sama, sistem berkas memori saja (tidak menyentuh IndexedDB pekerja utama)
+async function panasJalan(m) {
+  py = await loadPyodide({ indexURL: PYODIDE });
+  await py.loadPackage(["numpy", "shapely", "pyproj", "pillow", "sqlite3"], { messageCallback: () => {} });
+  for (const d of ["/data/ref", "/data/cache", "/data/sf"]) py.FS.mkdirTree(d);
+  const r = await fetch("mesin.zip", { cache: "no-cache" });
+  if (!r.ok) throw new Error("mesin.zip could not be downloaded (HTTP " + r.status + ")");
+  py.unpackArchive(await r.arrayBuffer(), "zip", { extractDir: "/mesin" });
+  py.runPython("import sys\nfor p in ('/mesin/py', '/mesin'):\n    sys.path.insert(0, p)");
+  py.runPython("import web_jalan\nweb_jalan.siapkan('/mesin', '/data/cache')");
+  for (const f of m.files) {
+    py.FS.mkdirTree(f.path.substring(0, f.path.lastIndexOf("/")));
+    py.FS.writeFile(f.path, new Uint8Array(f.data));
+    py.FS.utime(f.path, f.mtime, f.mtime);       // tanggal berkas sama -> letak cache (kunci) sama dengan pekerja utama
+  }
+  const sebelum = new Set(py.FS.readdir("/data/cache"));
+  const ringkas = String(py.pyimport("web_jalan").panaskan("/data/ref"));
+  const files = [];
+  const kumpul = (p) => {
+    for (const x of py.FS.readdir(p)) {
+      if (x === "." || x === "..") continue;
+      const q = p + "/" + x;
+      if (py.FS.isDir(py.FS.stat(q).mode)) kumpul(q); else files.push({ path: q, data: py.FS.readFile(q).buffer });
+    }
+  };
+  for (const x of py.FS.readdir("/data/cache")) {      // hanya folder cache yang baru dibangun
+    if (x === "." || x === ".." || sebelum.has(x)) continue;
+    const q = "/data/cache/" + x;
+    if (py.FS.isDir(py.FS.stat(q).mode)) kumpul(q);
+  }
+  kirim({ t: "panas_hasil", files, ringkas }, files.map((f) => f.data));
+}
+
+async function tungguPanas() {
+  if (!panas) return;
+  log("step", "Waiting for the reference data (Funnel / Design Lite) to finish preparing: one time after it changes");
+  await panas;
+}
+
+async function hentikanPanas() {
+  if (panasBatal) panasBatal();
+  if (panas) await panas;
+}
+
+async function panaskanDiSini() {
   try {
     const r = String(py.pyimport("web_jalan").panaskan("/data/ref"));
     if (r) { await syncfs(false); log("info", r); }
@@ -166,6 +262,7 @@ async function panaskan() {
 }
 
 async function simpanRef(berkas) {
+  await hentikanPanas();
   hapusPohon("/data/ref");
   py.FS.mkdirTree("/data/ref");
   tulis("/data/ref", berkas);
@@ -175,6 +272,7 @@ async function simpanRef(berkas) {
 }
 
 async function hapusRef() {
+  await hentikanPanas();
   hapusPohon("/data/ref");
   py.FS.mkdirTree("/data/ref");
   await syncfs(false);
@@ -182,6 +280,7 @@ async function hapusRef() {
 }
 
 async function jalan(m) {
+  await tungguPanas();
   hapusPohon("/kerja");
   py.FS.mkdirTree("/kerja");
   const n = tulis("/kerja", m.berkas);
@@ -324,6 +423,7 @@ onmessage = async (e) => {
   const m = e.data;
   try {
     if (m.t === "mulai") await mulai();
+    else if (m.t === "panas") await panasJalan(m);
     else if (m.t === "ref") await simpanRef(m.berkas);
     else if (m.t === "hapus_ref") await hapusRef();
     else if (m.t === "jalan") await jalan(m);

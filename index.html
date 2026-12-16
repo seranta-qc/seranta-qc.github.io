@@ -1128,7 +1128,12 @@ pekerja.onmessage = (e) => {
     $("versi-mesin").textContent = m.versi;
     setRef(m.ref);
     if (antre) { const t = antre; antre = null; kirimTugas(t); }
-  } else if (m.t === "ref") { setRef(m.ref); $("pilih-ref").disabled = false; }
+  } else if (m.t === "ref") {
+    setRef(m.ref); $("pilih-ref").disabled = false;
+    // 16 Des 2026: data referensi + cache Funnel disimpan permanen (tanpa ini browser boleh menghapusnya saat ruang
+    // penyimpanan menipis -> cache Funnel dibangun ulang beberapa menit saat halaman dibuka)
+    if (m.ref && m.ref.n && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => null);
+  }
   else if (m.t === "log") catat(m.jenis, m.teks);
   else if (m.t === "kemajuan") {
     const p = Math.max(0, Math.min(100, m.p));
