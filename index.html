@@ -331,6 +331,19 @@
     <div class="jenis" id="ref-jenis" aria-label="Reference data coverage"></div>
   </section>
 
+  <section class="ref kosong" id="arsip" aria-labelledby="arsip-judul">
+    <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4l2 2h9A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM9 13h6M12 10v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    <div class="teks">
+      <b id="arsip-judul">Team design archive</b>
+      <small id="arsip-status">None added. In the team's Google Drive design folder, right-click the city folder (for example TEGAL), choose Download, then add the zip here. Older designs within 2 km are then compared for duplicate homepasses.</small>
+    </div>
+    <div class="tbl">
+      <label class="tombol kedua kecil" for="pilih-arsip" id="tbl-arsip">Add zip</label>
+      <input type="file" id="pilih-arsip" accept=".zip" multiple>
+      <button class="tombol bahaya kecil" id="hapus-arsip" hidden>Delete</button>
+    </div>
+  </section>
+
   <section class="ref" id="sf" aria-labelledby="sf-judul">
     <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8l1 2h2.5A1.5 1.5 0 0 1 21 7.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-11A1.5 1.5 0 0 1 4.5 6H7zM8 11h8M8 15h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
     <div class="teks">
@@ -1126,10 +1139,13 @@ pekerja.onmessage = (e) => {
     siap = true;
     chip("Ready · engine " + m.versi, "siap");
     $("versi-mesin").textContent = m.versi;
-    setRef(m.ref);
+    setRef(m.ref); setArsip(m.arsip);
     if (antre) { const t = antre; antre = null; kirimTugas(t); }
+  } else if (m.t === "arsip") {
+    setRef(m.ref); setArsip(m.arsip); $("pilih-arsip").disabled = false;
+    if (m.arsip && m.arsip.length && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => null);
   } else if (m.t === "ref") {
-    setRef(m.ref); $("pilih-ref").disabled = false;
+    setRef(m.ref); setArsip(m.arsip); $("pilih-ref").disabled = false;
     // 16 Des 2026: data referensi + cache Funnel disimpan permanen (tanpa ini browser boleh menghapusnya saat ruang
     // penyimpanan menipis -> cache Funnel dibangun ulang beberapa menit saat halaman dibuka)
     if (m.ref && m.ref.n && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => null);
@@ -1160,6 +1176,7 @@ pekerja.onmessage = (e) => {
   else if (m.t === "galat") {
     if (!siap) { chip("Failed to load — check your internet connection, then reload", "gagal"); return; }
     if (m.saat === "ref" || m.saat === "hapus_ref") { $("ref-status").textContent = "Failed to save: " + m.teks; $("pilih-ref").disabled = false; return; }
+    if (m.saat === "arsip_tambah" || m.saat === "arsip_hapus") { $("arsip-status").textContent = "Failed to save: " + m.teks; $("pilih-arsip").disabled = false; return; }
     tampilHasil({ ok: false, galat: m.teks, detik: Math.round((performance.now() - jamMulai) / 1000), n: 0, penting: [], cluster: [] });
   }
 };
@@ -1176,6 +1193,36 @@ $("pilih-ref").onchange = async (e) => {
   try { localStorage.setItem("seranta_ref_meta", JSON.stringify(daftar.map((x) => ({ nama: x.path, ubah: x.file.lastModified })))); } catch (_) {}
   const berkas = await muatBuffer(daftar);
   pekerja.postMessage({ t: "ref", berkas }, berkas.map((x) => x.data));
+};
+const ARSIP_KOSONG = $("arsip-status").textContent;
+function setArsip(d) {
+  d = d || [];
+  $("arsip").classList.toggle("kosong", !d.length);
+  const grup = new Map();          // zip besar dari Drive terpecah: TEGAL-...-001.zip, -002.zip = satu unduhan
+  for (const x of d) {
+    const k = x.nama.replace(/-\d{8}T\d{6}Z-\d{3}\.zip$/i, "").replace(/\.zip$/i, "");
+    const g = grup.get(k) || { n: 0, ukuran: 0 }; g.n++; g.ukuran += x.ukuran; grup.set(k, g);
+  }
+  $("arsip-status").textContent = d.length
+    ? "Stored in this browser: " + [...grup].map(([k, g]) => k + " (" + (g.n > 1 ? g.n + " parts, " : "") + ukuran(g.ukuran) + ")").join(", ") +
+      ". Designs within 2 km of each cluster are compared. A new download of the same city replaces the old one."
+    : ARSIP_KOSONG;
+  $("tbl-arsip").textContent = d.length ? "Add or update zip" : "Add zip";
+  $("hapus-arsip").hidden = !d.length;
+}
+$("pilih-arsip").onchange = async (e) => {
+  const files = [...e.target.files].filter((f) => /\.zip$/i.test(f.name)); e.target.value = "";
+  if (!files.length) return;
+  if (!siap) { $("arsip-status").textContent = "Wait until the engine is ready, then choose again."; return; }
+  $("pilih-arsip").disabled = true;
+  $("arsip-status").textContent = "Saving " + files.length + (files.length === 1 ? " zip…" : " zips…");
+  const berkas = [];
+  for (const f of files) berkas.push({ nama: f.name, data: await f.arrayBuffer() });
+  pekerja.postMessage({ t: "arsip_tambah", berkas }, berkas.map((x) => x.data));
+};
+$("hapus-arsip").onclick = () => {
+  if (!confirm("Delete the design archive stored in this browser?")) return;
+  pekerja.postMessage({ t: "arsip_hapus" });
 };
 $("hapus-ref").onclick = () => {
   if (!confirm("Delete the reference data stored in this browser?")) return;

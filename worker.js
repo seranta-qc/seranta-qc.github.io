@@ -125,6 +125,7 @@ function hitung(akar) {
     for (const x of py.FS.readdir(p)) {
       if (x === "." || x === "..") continue;
       const q = p + "/" + x, st = py.FS.stat(q);
+      if (q === "/data/ref/ARSIP_DESAIN") continue;      // 3.15.66: arsip desain ditampilkan terpisah
       if (py.FS.isDir(st.mode)) jalan(q); else { n++; ukuran += st.size; }
     }
   };
@@ -149,7 +150,7 @@ async function mulai() {
   py.unpackArchive(await r.arrayBuffer(), "zip", { extractDir: "/mesin" });
   py.runPython("import sys\nfor p in ('/mesin/py', '/mesin'):\n    sys.path.insert(0, p)");
   const info = py.runPython("import web_jalan\nweb_jalan.siapkan('/mesin', '/data/cache')['versi']");
-  kirim({ t: "siap", versi: String(info), ref: hitung("/data/ref") });
+  kirim({ t: "siap", versi: String(info), ref: hitung("/data/ref"), arsip: daftarArsip() });
   try { await sfAksi({ aksi: "daftar" }); } catch (e) { log("warn", "Salesforce list: " + String((e && e.message) || e).slice(0, 160)); }
   await panaskan();
 }
@@ -261,13 +262,26 @@ async function panaskanDiSini() {
   }
 }
 
+// 3.15.66: arsip desain tim = zip hasil "Download" folder kota di Google Drive, disimpan di /data/ref/ARSIP_DESAIN
+// (mesin membacanya seperti QGIS/Simpul: hanya desain <= 2 km dari cluster). Tetap ada saat data referensi diganti.
+const ARSIP = "/data/ref/ARSIP_DESAIN";
+function daftarArsip() {
+  if (!py.FS.analyzePath(ARSIP).exists) return [];
+  return py.FS.readdir(ARSIP).filter((x) => /\.zip$/i.test(x)).sort()
+    .map((x) => ({ nama: x, ukuran: py.FS.stat(ARSIP + "/" + x).size }));
+}
+function grupArsip(nama) { return nama.replace(/-\d{8}T\d{6}Z-\d{3}\.zip$/i, "").replace(/\.zip$/i, "").toUpperCase(); }
+
 async function simpanRef(berkas) {
   await hentikanPanas();
+  const simpanArsip = py.FS.analyzePath(ARSIP).exists && !berkas.some((b) => /^ARSIP_DESAIN\//i.test(b.path));
+  if (simpanArsip) py.FS.rename(ARSIP, "/data/_arsip_sementara");
   hapusPohon("/data/ref");
   py.FS.mkdirTree("/data/ref");
+  if (simpanArsip) py.FS.rename("/data/_arsip_sementara", ARSIP);
   tulis("/data/ref", berkas);
   await syncfs(false);
-  kirim({ t: "ref", ref: hitung("/data/ref") });
+  kirim({ t: "ref", ref: hitung("/data/ref"), arsip: daftarArsip() });
   await panaskan();
 }
 
@@ -276,7 +290,22 @@ async function hapusRef() {
   hapusPohon("/data/ref");
   py.FS.mkdirTree("/data/ref");
   await syncfs(false);
-  kirim({ t: "ref", ref: hitung("/data/ref") });
+  kirim({ t: "ref", ref: hitung("/data/ref"), arsip: daftarArsip() });
+}
+
+async function arsipTambah(berkas) {
+  py.FS.mkdirTree(ARSIP);
+  const baru = new Set(berkas.map((b) => grupArsip(b.nama)));
+  for (const x of daftarArsip()) if (baru.has(grupArsip(x.nama))) py.FS.unlink(ARSIP + "/" + x.nama);   // unduhan lama kota yang sama
+  for (const b of berkas) py.FS.writeFile(ARSIP + "/" + b.nama.replace(/[\/\\]/g, "_"), new Uint8Array(b.data));
+  await syncfs(false);
+  kirim({ t: "arsip", arsip: daftarArsip(), ref: hitung("/data/ref") });
+}
+
+async function arsipHapus() {
+  hapusPohon(ARSIP);
+  await syncfs(false);
+  kirim({ t: "arsip", arsip: daftarArsip(), ref: hitung("/data/ref") });
 }
 
 async function jalan(m) {
@@ -426,6 +455,8 @@ onmessage = async (e) => {
     else if (m.t === "panas") await panasJalan(m);
     else if (m.t === "ref") await simpanRef(m.berkas);
     else if (m.t === "hapus_ref") await hapusRef();
+    else if (m.t === "arsip_tambah") await arsipTambah(m.berkas);
+    else if (m.t === "arsip_hapus") await arsipHapus();
     else if (m.t === "jalan") await jalan(m);
     else if (m.t === "ambil_bahan") ambilBahan(m.mode);
     else if (m.t === "sf") await sfAksi(m);
