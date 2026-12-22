@@ -1171,7 +1171,10 @@ pekerja.onmessage = (e) => {
     // penyimpanan menipis -> cache Funnel dibangun ulang beberapa menit saat halaman dibuka)
     if (m.ref && m.ref.n && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => null);
   }
-  else if (m.t === "log") catat(m.jenis, m.teks);
+  else if (m.t === "log") {
+    catat(m.jenis, m.teks);
+    if (m.jenis === "warn" && /^Google Drive is limiting/.test(m.teks)) $("drive-pesan").textContent = m.teks;
+  }
   else if (m.t === "kemajuan") {
     const p = Math.max(0, Math.min(100, m.p));
     $("bilah").style.width = p.toFixed(1) + "%"; $("bilah-wadah").setAttribute("aria-valuenow", String(Math.round(p)));

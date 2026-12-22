@@ -49,22 +49,33 @@ async function sajikan(r) {
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
-/* 3.15.69: unduhan beberapa berkas arsip desain Drive sekaligus untuk pekerja Python (yang hanya bisa meminta satu per satu).
-   Hanya id berkas Drive yang diterima; jawaban = [4 byte panjang kepala][JSON panjang tiap berkas, -1 = gagal][isi].
+/* 3.15.69: beberapa permintaan arsip desain Drive sekaligus untuk pekerja Python (yang hanya bisa meminta satu per satu):
+   d = isi berkas, l = daftar isi folder. Hanya id Drive yang diterima; jawaban = [4 byte panjang kepala][JSON panjang tiap berkas, -1 = gagal][isi].
    Kunci API pengguna ada di bagian '#' alamat, sehingga tidak pernah terkirim ke server situs ini. */
 const API_DRIVE = "https://www.googleapis.com/drive/v3/files";
-async function ambilDrive(ids, kunciApi) {
-  const isi = await Promise.all(ids.map(async (id) => {
-    for (let i = 0; i < 3; i++) {
+const BIDANG = "nextPageToken,incompleteSearch,files(id,name,mimeType,modifiedTime,size,md5Checksum,parents,shortcutDetails)";
+const alamatDrive = (id, daftar) => (daftar
+  ? API_DRIVE + "?pageSize=1000&includeItemsFromAllDrives=true&q=" + encodeURIComponent("'" + id + "' in parents and trashed = false") +
+    "&fields=" + encodeURIComponent(BIDANG)
+  : API_DRIVE + "/" + id + "?alt=media") + "&supportsAllDrives=true&key=";
+async function ambilDrive(ids, kunciApi, daftar) {
+  const isi = new Array(ids.length).fill(null);
+  let urut = 0, gagal = 0;
+  const satu = async (id) => {
+    for (let i = 0; i < 2 && gagal < 4; i++) {              // Google membatasi: sisanya tidak dipaksakan
       try {
-        const r = await fetch(API_DRIVE + "/" + id + "?alt=media&supportsAllDrives=true&key=" + kunciApi,
+        const r = await fetch(alamatDrive(id, daftar) + kunciApi,
           { credentials: "omit", cache: "no-store" });
         if (r.ok) return new Uint8Array(await r.arrayBuffer());
         if (r.status < 500 && r.status !== 403 && r.status !== 429) return null;
       } catch (_) { /* dicoba lagi */ }
-      await new Promise((ok) => setTimeout(ok, 500 * 2 ** i + Math.random() * 300));
+      gagal++;
+      await new Promise((ok) => setTimeout(ok, 800 + Math.random() * 400));
     }
     return null;
+  };
+  await Promise.all(Array.from({ length: daftar ? 12 : 6 }, async () => {     // paling banyak 6 unduhan bersamaan
+    while (urut < ids.length) { const n = urut++; isi[n] = await satu(ids[n]); }
   }));
   const kepala = new TextEncoder().encode(JSON.stringify(isi.map((x) => (x ? x.length : -1))));
   const n = new Uint8Array(4);
@@ -76,10 +87,11 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin || e.request.method !== "GET") return;
   if (url.pathname === new URL("./__ambil__", self.registration.scope).pathname) {
-    const ids = url.searchParams.getAll("d").filter((x) => /^[\w-]{10,80}$/.test(x));
+    const daftar = url.searchParams.has("l");
+    const ids = url.searchParams.getAll(daftar ? "l" : "d").filter((x) => /^[\w-]{10,80}$/.test(x));
     const k = new URL(e.request.url).hash.slice(1);
     e.respondWith(!ids.length ? new Response("SERANTA-SW")
-      : /^[\w-]{20,80}$/.test(k) ? ambilDrive(ids, k) : new Response("", { status: 400 }));
+      : /^[\w-]{20,80}$/.test(k) ? ambilDrive(ids, k, daftar) : new Response("", { status: 400 }));
     return;
   }
   const dasar = new URL("./hasil/", self.registration.scope).pathname;
