@@ -579,7 +579,9 @@ async function siapkanData(daftar) {
   const tugas = { t: "jalan", berkas, akar, arsip, judul, arsipWeb };
   if (siap) kirimTugas(tugas); else { antre = tugas; $("tahap").textContent = "Waiting for the engine to finish loading…"; }
 }
+let arsipKurang = false;      // arsip desain di Drive tidak terbaca lengkap pada pemeriksaan ini
 function kirimTugas(tg) {
+  arsipKurang = false;
   catat("step", "Checking " + tg.judul);
   const pindah = new Set(tg.berkas.map((x) => x.data));
   for (const a of tg.arsipWeb || []) for (const f of a.files || []) pindah.add(f.data);
@@ -752,6 +754,13 @@ async function tampilHasil(m) {
     g.innerHTML = "<b>Not completed:</b> " + esc(m.galat || "unknown error") + "<br>Open “Process log” below for details, then check the folder contents.";
     h.appendChild(g);
   }
+  if (m.ok && arsipKurang) {
+    const g = document.createElement("div");
+    g.className = "galat-box"; g.setAttribute("role", "status");
+    g.innerHTML = "<b>Team design archive not fully compared.</b> Some designs on Google Drive could not be read, so homepass duplicates " +
+      "with older designs may be missed. What was read is kept; check this package again later, or check it in QGIS.";
+    h.appendChild(g);
+  }
   const sisa = (m.penting || []).filter((p) => PENTING.test(p.path));
   const buka = (p, tipe) => {           // laporan HTML: dari folder maya bila ada (tautan di dalamnya ikut jalan)
     // Hanya HTML dari folder maya: unduhan <a download> tidak lewat service worker di Chrome/Edge (-> 404), jadi
@@ -797,7 +806,7 @@ async function tampilHasil(m) {
       ok.className = "lolos";
       ok.setAttribute("role", "status");
       ok.innerHTML = "<b>" + (/CATATAN|NOTE/i.test(st) ? "Approved with notes" : "Approved") + ": no reason to reject this cluster.</b> " +
-        "Ready to submit." + (nCatatan ? " " + nCatatan + (nCatatan === 1 ? " note is" : " notes are") + " listed in the full report for reference." : "") +
+        (arsipKurang ? "Do not submit yet: the team design archive was not fully compared." : "Ready to submit.") + (nCatatan ? " " + nCatatan + (nCatatan === 1 ? " note is" : " notes are") + " listed in the full report for reference." : "") +
         "<br>Still check the BAKP by hand: Cluster ID, homepass per RT, compensation, wet signature and stamp.";
       kartu.lastElementChild.insertBefore(ok, wadah);
     }
@@ -1173,6 +1182,7 @@ pekerja.onmessage = (e) => {
   }
   else if (m.t === "log") {
     catat(m.jenis, m.teks);
+    if (m.jenis === "warn" && /^(Google Drive is limiting|Design archive: |Team design archive on Drive)/.test(m.teks)) arsipKurang = true;
     if (m.jenis === "warn" && /^Google Drive is limiting/.test(m.teks)) $("drive-pesan").textContent = m.teks;
   }
   else if (m.t === "kemajuan") {
