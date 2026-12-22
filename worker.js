@@ -150,7 +150,7 @@ async function mulai() {
   py.unpackArchive(await r.arrayBuffer(), "zip", { extractDir: "/mesin" });
   py.runPython("import sys\nfor p in ('/mesin/py', '/mesin'):\n    sys.path.insert(0, p)");
   const info = py.runPython("import web_jalan\nweb_jalan.siapkan('/mesin', '/data/cache')['versi']");
-  kirim({ t: "siap", versi: String(info), ref: hitung("/data/ref"), arsip: daftarArsip() });
+  kirim({ t: "siap", versi: String(info), ref: hitung("/data/ref"), arsip: daftarArsip(), drive: statusDrive() });
   try { await sfAksi({ aksi: "daftar" }); } catch (e) { log("warn", "Salesforce list: " + String((e && e.message) || e).slice(0, 160)); }
   await panaskan();
 }
@@ -281,7 +281,7 @@ async function simpanRef(berkas) {
   if (simpanArsip) py.FS.rename("/data/_arsip_sementara", ARSIP);
   tulis("/data/ref", berkas);
   await syncfs(false);
-  kirim({ t: "ref", ref: hitung("/data/ref"), arsip: daftarArsip() });
+  kirim({ t: "ref", ref: hitung("/data/ref"), arsip: daftarArsip(), drive: statusDrive() });
   await panaskan();
 }
 
@@ -290,7 +290,7 @@ async function hapusRef() {
   hapusPohon("/data/ref");
   py.FS.mkdirTree("/data/ref");
   await syncfs(false);
-  kirim({ t: "ref", ref: hitung("/data/ref"), arsip: daftarArsip() });
+  kirim({ t: "ref", ref: hitung("/data/ref"), arsip: daftarArsip(), drive: statusDrive() });
 }
 
 async function arsipTambah(berkas) {
@@ -300,6 +300,18 @@ async function arsipTambah(berkas) {
   for (const b of berkas) py.FS.writeFile(ARSIP + "/" + b.nama.replace(/[\/\\]/g, "_"), new Uint8Array(b.data));
   await syncfs(false);
   kirim({ t: "arsip", arsip: daftarArsip(), ref: hitung("/data/ref") });
+}
+
+// 3.15.69: arsip desain langsung dari link folder Drive (py/drive_web.py). Link + kunci API disimpan di browser ini, atau
+// dibaca dari ARSIP_DESAIN.txt di data referensi tim (baris link dan baris KUNCI_API=...).
+function statusDrive() {
+  try { return JSON.parse(String(py.pyimport("drive_web").status("/data/ref"))); } catch (_) { return null; }
+}
+async function driveAksi(m) {
+  const dw = py.pyimport("drive_web");
+  const r = JSON.parse(String(m.aksi === "hapus" ? dw.hapus("/data/ref") : dw.simpan("/data/ref", m.link || "", m.kunci || "")));
+  await syncfs(false);
+  kirim({ t: "drive", ok: r.ok, pesan: r.pesan, drive: r.status });
 }
 
 async function arsipHapus() {
@@ -457,6 +469,7 @@ onmessage = async (e) => {
     else if (m.t === "hapus_ref") await hapusRef();
     else if (m.t === "arsip_tambah") await arsipTambah(m.berkas);
     else if (m.t === "arsip_hapus") await arsipHapus();
+    else if (m.t === "drive") await driveAksi(m);
     else if (m.t === "jalan") await jalan(m);
     else if (m.t === "ambil_bahan") ambilBahan(m.mode);
     else if (m.t === "sf") await sfAksi(m);

@@ -49,9 +49,39 @@ async function sajikan(r) {
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
+/* 3.15.69: unduhan beberapa berkas arsip desain Drive sekaligus untuk pekerja Python (yang hanya bisa meminta satu per satu).
+   Hanya id berkas Drive yang diterima; jawaban = [4 byte panjang kepala][JSON panjang tiap berkas, -1 = gagal][isi].
+   Kunci API pengguna ada di bagian '#' alamat, sehingga tidak pernah terkirim ke server situs ini. */
+const API_DRIVE = "https://www.googleapis.com/drive/v3/files";
+async function ambilDrive(ids, kunciApi) {
+  const isi = await Promise.all(ids.map(async (id) => {
+    for (let i = 0; i < 3; i++) {
+      try {
+        const r = await fetch(API_DRIVE + "/" + id + "?alt=media&supportsAllDrives=true&key=" + kunciApi,
+          { credentials: "omit", cache: "no-store" });
+        if (r.ok) return new Uint8Array(await r.arrayBuffer());
+        if (r.status < 500 && r.status !== 403 && r.status !== 429) return null;
+      } catch (_) { /* dicoba lagi */ }
+      await new Promise((ok) => setTimeout(ok, 500 * 2 ** i + Math.random() * 300));
+    }
+    return null;
+  }));
+  const kepala = new TextEncoder().encode(JSON.stringify(isi.map((x) => (x ? x.length : -1))));
+  const n = new Uint8Array(4);
+  new DataView(n.buffer).setUint32(0, kepala.length);
+  return new Response(new Blob([n, kepala, ...isi.filter(Boolean)]), { headers: { "Content-Type": "application/octet-stream" } });
+}
+
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin || e.request.method !== "GET") return;
+  if (url.pathname === new URL("./__ambil__", self.registration.scope).pathname) {
+    const ids = url.searchParams.getAll("d").filter((x) => /^[\w-]{10,80}$/.test(x));
+    const k = new URL(e.request.url).hash.slice(1);
+    e.respondWith(!ids.length ? new Response("SERANTA-SW")
+      : /^[\w-]{20,80}$/.test(k) ? ambilDrive(ids, k) : new Response("", { status: 400 }));
+    return;
+  }
   const dasar = new URL("./hasil/", self.registration.scope).pathname;
   if (!url.pathname.startsWith(dasar)) return;
   e.respondWith((async () => {
