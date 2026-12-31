@@ -419,7 +419,7 @@ const ABAI = /(^|\/)(\.[^/]*|~\$[^/]*|thumbs\.db|desktop\.ini)$/i;
 
 function chip(teks, kelas) { $("chip-teks").textContent = teks; $("chip").className = "chip " + (kelas || ""); }
 function tampil(layar) { for (const id of ["layar-pilih", "layar-proses", "layar-hasil"]) $(id).hidden = id !== layar; }
-const JENIS = [["Funnel", /funnel/i], ["Design Lite", /design\s*lite/i], ["FINDIM", /findim|attribute/i],
+const JENIS = [["Funnel", /funnel|^boundary/i], ["Design Lite", /design\s*lite/i], ["FINDIM", /findim|attribute/i],
                ["Obstacle", /obstacle|rel\s*kai|tol/i]];
 function umurHari(nama, ubah) {
   const m = nama.match(/(\d{2})[-_. ]?(\d{2})[-_. ]?(20\d{2})/);
@@ -489,7 +489,7 @@ function bacaEntri(entri, awalan, out) {
 }
 async function muatBuffer(daftar) {
   const out = [];
-  for (const x of daftar) out.push({ path: x.path, data: await x.file.arrayBuffer() });
+  for (const x of daftar) out.push({ path: x.path, data: await x.file.arrayBuffer(), ubah: x.file.lastModified });
   return out;
 }
 

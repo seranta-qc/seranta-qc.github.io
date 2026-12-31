@@ -280,6 +280,8 @@ async function simpanRef(berkas) {
   py.FS.mkdirTree("/data/ref");
   if (simpanArsip) py.FS.rename("/data/_arsip_sementara", ARSIP);
   tulis("/data/ref", berkas);
+  // 3.15.74: tanggal ubah asli, supaya berkas tanpa tanggal di namanya tetap diketahui umur dan versi terbarunya
+  for (const b of berkas) if (b.ubah) py.FS.utime("/data/ref/" + b.path, b.ubah, b.ubah);
   await syncfs(false);
   kirim({ t: "ref", ref: hitung("/data/ref"), arsip: daftarArsip(), drive: statusDrive() });
   await panaskan();
