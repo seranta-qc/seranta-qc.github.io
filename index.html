@@ -436,7 +436,11 @@ function gambarJenis() {
   for (const [label, re] of JENIS) {
     const f = meta.filter((x) => re.test(x.nama.split("/").pop()));
     const s = document.createElement("span");
-    if (!f.length) { s.className = "tidak"; s.textContent = label + ": not found"; s.title = "Checks that use " + label + " will be skipped"; }
+    // 3.15.75: Funnel bernama lain (mis. "Lhokseumawe.kmz") dikenali mesin dari isinya saat pemeriksaan
+    if (!f.length && label === "Funnel" && meta.some((x) => { const n = x.nama.split("/").pop();
+      return /\.km[lz]$/i.test(n) && !/feeder/i.test(n) && !JENIS.some(([, r]) => r.test(n)); })) {
+      s.textContent = "Funnel: recognised by contents during the check"; s.title = "No file is named Funnel; other KMZ/KML files are read to find it";
+    } else if (!f.length) { s.className = "tidak"; s.textContent = label + ": not found"; s.title = "Checks that use " + label + " will be skipped"; }
     else if (label === "FINDIM" && f.some((x) => /\.url$/i.test(x.nama))) {
       // tautan Google Sheets: mesin mengunduh sheet FINDIM terbaru saat pemeriksaan (paling sering tiap 6 jam)
       s.textContent = "✓ FINDIM · Google Sheets"; s.title = "Fetched directly from the link during each check";
